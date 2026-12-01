@@ -20,6 +20,7 @@ class NotaRemisionCreate(BaseModel):
     contrato_id: int
     tipo: str  # entrega | devolucion
     fecha: date
+    hora: Optional[str] = None  # "HH:MM" — para la gracia de las 10am en devoluciones
     entregado_por: Optional[str] = None
     recibido_por: Optional[str] = None
     observaciones: Optional[str] = None
@@ -102,6 +103,7 @@ def crear_nota(data: NotaRemisionCreate, request: Request, db: Session = Depends
         contrato_id=data.contrato_id,
         tipo=data.tipo,
         fecha=data.fecha,
+        hora=data.hora,
         lugar_obra=contrato.lugar_obra,
         entregado_por=data.entregado_por,
         recibido_por=data.recibido_por,
@@ -118,15 +120,29 @@ def crear_nota(data: NotaRemisionCreate, request: Request, db: Session = Depends
             estado_material=l.estado_material,
         ))
 
-    # Si es devolución, actualizar cantidad_devuelta por línea de contrato
+    # Si es devolución, actualizar cantidad_devuelta por línea de contrato.
+    # Un mismo material puede tener varias líneas (la original + material
+    # agregado después) — se reparte lo devuelto contra la más antigua
+    # primero (FIFO), igual que lo factura calcular_saldo().
     if data.tipo == "devolucion":
         for l in data.lineas:
-            lc = db.query(LineaContrato).filter(
-                LineaContrato.contrato_id == data.contrato_id,
-                LineaContrato.material_id == l.material_id,
-            ).first()
-            if lc:
-                lc.cantidad_devuelta = min((lc.cantidad_devuelta or 0) + l.cantidad, lc.cantidad)
+            lineas_material = sorted(
+                db.query(LineaContrato).filter(
+                    LineaContrato.contrato_id == data.contrato_id,
+                    LineaContrato.material_id == l.material_id,
+                ).all(),
+                key=lambda lc: (lc.fecha_salida or contrato.fecha_inicio, lc.id),
+            )
+            restante = l.cantidad
+            for lc in lineas_material:
+                if restante <= 0:
+                    break
+                disponible = lc.cantidad - (lc.cantidad_devuelta or 0)
+                if disponible <= 0:
+                    continue
+                tomar = min(disponible, restante)
+                lc.cantidad_devuelta = (lc.cantidad_devuelta or 0) + tomar
+                restante -= tomar
 
         # Verificar si todo fue devuelto
         lineas_contrato = db.query(LineaContrato).filter(

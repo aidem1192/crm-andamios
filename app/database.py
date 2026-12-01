@@ -148,6 +148,7 @@ class Contrato(Base):
     lineas = relationship("LineaContrato", back_populates="contrato", cascade="all, delete-orphan")
     pagos = relationship("Pago", back_populates="contrato", cascade="all, delete-orphan")
     cargos_extra = relationship("CargoExtra", back_populates="contrato", cascade="all, delete-orphan")
+    notas_remision = relationship("NotaRemision", back_populates="contrato", cascade="all, delete-orphan")
 
 
 class LineaContrato(Base):
@@ -159,6 +160,9 @@ class LineaContrato(Base):
     precio_unitario = Column(Float, nullable=False)
     total_linea = Column(Float, nullable=False)
     cantidad_devuelta = Column(Integer, default=0)
+    # NULL = línea original del contrato (usa contrato.fecha_inicio como salida).
+    # Con fecha = material agregado después; solo cobra a partir de este día.
+    fecha_salida = Column(Date, nullable=True)
 
     contrato = relationship("Contrato", back_populates="lineas")
     material = relationship("Material")
@@ -183,13 +187,14 @@ class NotaRemision(Base):
     contrato_id = Column(Integer, ForeignKey("contratos.id"), nullable=False)
     tipo = Column(String(20), nullable=False)  # entrega | devolucion
     fecha = Column(Date, nullable=False)
+    hora = Column(String(10), nullable=True)  # "HH:MM" — para las reglas de 5pm/10am
     lugar_obra = Column(Text)
     entregado_por = Column(String(200))
     recibido_por = Column(String(200))
     observaciones = Column(Text)
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    contrato = relationship("Contrato")
+    contrato = relationship("Contrato", back_populates="notas_remision")
     lineas = relationship("LineaNotaRemision", back_populates="nota", cascade="all, delete-orphan")
 
 
@@ -554,9 +559,18 @@ def _migrar_columnas_nuevas():
 
     if "lineas_contrato" in inspector.get_table_names():
         cols_lc = [c["name"] for c in inspector.get_columns("lineas_contrato")]
-        if "cantidad_devuelta" not in cols_lc:
-            with engine.connect() as conn:
+        with engine.connect() as conn:
+            if "cantidad_devuelta" not in cols_lc:
                 conn.execute(text("ALTER TABLE lineas_contrato ADD COLUMN cantidad_devuelta INTEGER DEFAULT 0"))
+            if "fecha_salida" not in cols_lc:
+                conn.execute(text("ALTER TABLE lineas_contrato ADD COLUMN fecha_salida DATE"))
+            conn.commit()
+
+    if "notas_remision" in inspector.get_table_names():
+        cols_nr = [c["name"] for c in inspector.get_columns("notas_remision")]
+        if "hora" not in cols_nr:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE notas_remision ADD COLUMN hora VARCHAR(10)"))
                 conn.commit()
 
     if "contratos" in inspector.get_table_names():

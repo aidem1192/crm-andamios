@@ -17,6 +17,10 @@
          class="bg-gray-700 hover:bg-gray-900 text-white font-semibold px-4 py-2 rounded-lg transition flex items-center gap-2 text-sm">
         📄 Descargar pagaré (.docx)
       </a>
+      <button @click="abrirModalAgregarMaterial()" x-show="c.estado === 'activo'"
+              class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-2 rounded-lg transition text-sm">
+        ➕ Agregar material
+      </button>
       <button @click="abrirNotaSalida()" x-show="c.estado === 'activo'"
               class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg transition text-sm">
         📋 Nota de Salida
@@ -261,16 +265,21 @@
         <p class="text-xs text-gray-400 mb-4">Indica qué material regresó. Si es parcial, ajusta las cantidades.</p>
 
         <div class="space-y-3 text-sm">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-3 gap-3">
             <div>
               <label class="label">Fecha</label>
               <input type="date" class="input" x-model="modalDevolucion.fecha">
+            </div>
+            <div>
+              <label class="label">Hora <span class="text-gray-400 font-normal">(regla 10am)</span></label>
+              <input type="time" class="input" x-model="modalDevolucion.hora">
             </div>
             <div>
               <label class="label">Recibe (nombre)</label>
               <input type="text" class="input" x-model="modalDevolucion.recibido_por" placeholder="Quien recibe">
             </div>
           </div>
+          <p class="text-xs text-gray-400 -mt-2">Si regresa antes de las 10:00 AM, ese día no se cobra. Deja la hora en blanco si no aplica.</p>
 
           <div>
             <label class="label">Material devuelto</label>
@@ -306,6 +315,72 @@
                     class="bg-green-600 hover:bg-green-700 disabled:opacity-40 text-white font-semibold px-4 py-2 rounded-lg transition text-sm">
               <span x-show="!modalDevolucion.guardando">Registrar devolución</span>
               <span x-show="modalDevolucion.guardando">Guardando...</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: agregar material extra al contrato -->
+    <div x-show="modalAgregarMaterial.abierto" x-cloak class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div @click.outside="modalAgregarMaterial.abierto = false" class="bg-white rounded-xl shadow-lg w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto">
+        <h3 class="font-semibold text-gray-800 mb-1">➕ Agregar material al contrato</h3>
+        <p class="text-xs text-gray-400 mb-4">Este material solo cobra renta a partir de la fecha en que sale, no desde el inicio del contrato. Se genera la nota de salida automáticamente.</p>
+
+        <div class="space-y-3 text-sm">
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="label">Fecha de salida</label>
+              <input type="date" class="input" x-model="modalAgregarMaterial.fecha">
+            </div>
+            <div>
+              <label class="label">Hora <span class="text-gray-400 font-normal">(regla 5pm)</span></label>
+              <input type="time" class="input" x-model="modalAgregarMaterial.hora_salida">
+            </div>
+            <div>
+              <label class="label">Entrega (nombre)</label>
+              <input type="text" class="input" x-model="modalAgregarMaterial.entregado_por">
+            </div>
+          </div>
+          <p class="text-xs text-gray-400 -mt-2">Si sale a las 5:00 PM o después, ese día no se cobra — inicia al día siguiente.</p>
+
+          <div>
+            <label class="label">Recibe (nombre)</label>
+            <input type="text" class="input" x-model="modalAgregarMaterial.recibido_por" placeholder="Quien recibe el material">
+          </div>
+
+          <div>
+            <label class="label">Material extra</label>
+            <div class="space-y-2">
+              <template x-for="(l, idx) in modalAgregarMaterial.lineas" :key="idx">
+                <div class="flex gap-2 items-center">
+                  <select class="input text-xs flex-1" x-model.number="l.material_id" @change="onMaterialAgregarCambio(l)">
+                    <option value="">-- Material --</option>
+                    <template x-for="m in materiales" :key="m.id">
+                      <option :value="m.id" x-text="m.nombre"></option>
+                    </template>
+                  </select>
+                  <input type="number" min="1" class="input text-xs w-20" x-model.number="l.cantidad" placeholder="Cant.">
+                  <div class="relative w-28">
+                    <span class="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs">$</span>
+                    <input type="number" min="0" step="0.01" class="input text-xs pl-5" x-model.number="l.precio_unitario" placeholder="Precio/día">
+                  </div>
+                  <button @click="modalAgregarMaterial.lineas.splice(idx, 1)" class="text-red-400 hover:text-red-600 text-xs">✕</button>
+                </div>
+              </template>
+            </div>
+            <button @click="modalAgregarMaterial.lineas.push({material_id:'', cantidad:1, precio_unitario:0})"
+                    class="text-xs text-emerald-600 hover:underline font-medium mt-2">+ Agregar artículo</button>
+          </div>
+
+          <div x-show="modalAgregarMaterial.error" class="text-red-600 text-xs" x-text="modalAgregarMaterial.error"></div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button @click="modalAgregarMaterial.abierto = false" class="btn-secondary text-sm">Cancelar</button>
+            <button @click="guardarAgregarMaterial()" :disabled="modalAgregarMaterial.guardando"
+                    class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-semibold px-4 py-2 rounded-lg transition text-sm">
+              <span x-show="!modalAgregarMaterial.guardando">Agregar y generar nota de salida</span>
+              <span x-show="modalAgregarMaterial.guardando">Guardando...</span>
             </button>
           </div>
         </div>
@@ -796,7 +871,12 @@ function contratoDetalle(id) {
     modalProgramar: { abierto: false, tipo: 'entrega', fecha: '', hora: '', notas: '', guardando: false, error: '', eventoExistente: null },
     modalCargoExtra: { abierto: false, concepto: '', monto: '', tipo: 'danio', error: '', guardando: false },
     modalDevolucion: {
-      abierto: false, fecha: '', recibido_por: '', observaciones: '',
+      abierto: false, fecha: '', hora: '', recibido_por: '', observaciones: '',
+      lineas: [], error: '', guardando: false,
+    },
+    materiales: [],
+    modalAgregarMaterial: {
+      abierto: false, fecha: '', hora_salida: '', entregado_por: '', recibido_por: '',
       lineas: [], error: '', guardando: false,
     },
 
@@ -810,6 +890,7 @@ function contratoDetalle(id) {
       await this.cargarNotas();
       await this.cargarPagos();
       this.metodosPago = await fetch('/api/metodos-pago').then(r => r.json());
+      this.materiales = await fetch('/api/materiales').then(r => r.json());
     },
 
     async cargarPagos() {
@@ -993,7 +1074,7 @@ function contratoDetalle(id) {
         return;
       }
       this.modalDevolucion = {
-        abierto: true, fecha: hoy, recibido_por: '', observaciones: '',
+        abierto: true, fecha: hoy, hora: '', recibido_por: '', observaciones: '',
         lineas: lineasPendientes, error: '', guardando: false,
       };
     },
@@ -1016,6 +1097,7 @@ function contratoDetalle(id) {
             contrato_id: id,
             tipo: 'devolucion',
             fecha: this.modalDevolucion.fecha,
+            hora: this.modalDevolucion.hora || null,
             recibido_por: this.modalDevolucion.recibido_por || null,
             observaciones: this.modalDevolucion.observaciones || null,
             lineas: lineasConCantidad.map(l => ({
@@ -1031,11 +1113,66 @@ function contratoDetalle(id) {
         // Recargar todo
         this.c = await fetch('/api/contratos/' + id).then(r => r.json());
         await this.cargarNotas();
+        await this.cargarPagos();
         window.open('/api/notas-remision/' + data.id + '/pdf', '_blank');
       } catch(e) {
         this.modalDevolucion.error = e.message;
       } finally {
         this.modalDevolucion.guardando = false;
+      }
+    },
+
+    abrirModalAgregarMaterial() {
+      const hoy = new Date().toISOString().slice(0, 10);
+      this.modalAgregarMaterial = {
+        abierto: true, fecha: hoy, hora_salida: '', entregado_por: '', recibido_por: '',
+        lineas: [{ material_id: '', cantidad: 1, precio_unitario: 0 }],
+        error: '', guardando: false,
+      };
+    },
+
+    onMaterialAgregarCambio(linea) {
+      const m = this.materiales.find(x => x.id === linea.material_id);
+      if (m) linea.precio_unitario = m.precio_renta_dia;
+    },
+
+    async guardarAgregarMaterial() {
+      const lineasValidas = this.modalAgregarMaterial.lineas.filter(l => l.material_id && l.cantidad > 0);
+      if (lineasValidas.length === 0) {
+        this.modalAgregarMaterial.error = 'Agrega al menos un material con cantidad mayor a 0.'; return;
+      }
+      if (!this.modalAgregarMaterial.fecha) {
+        this.modalAgregarMaterial.error = 'La fecha es requerida.'; return;
+      }
+      this.modalAgregarMaterial.guardando = true;
+      this.modalAgregarMaterial.error = '';
+      try {
+        const res = await fetch(`/api/contratos/${id}/lineas`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fecha: this.modalAgregarMaterial.fecha,
+            hora_salida: this.modalAgregarMaterial.hora_salida || null,
+            entregado_por: this.modalAgregarMaterial.entregado_por || null,
+            recibido_por: this.modalAgregarMaterial.recibido_por || null,
+            lineas: lineasValidas.map(l => ({
+              material_id: l.material_id,
+              cantidad: l.cantidad,
+              precio_unitario: l.precio_unitario,
+            })),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Error al agregar el material');
+        this.modalAgregarMaterial.abierto = false;
+        this.c = await fetch('/api/contratos/' + id).then(r => r.json());
+        await this.cargarNotas();
+        await this.cargarPagos();
+        window.open('/api/notas-remision/' + data.nota_id + '/pdf', '_blank');
+      } catch(e) {
+        this.modalAgregarMaterial.error = e.message;
+      } finally {
+        this.modalAgregarMaterial.guardando = false;
       }
     },
 

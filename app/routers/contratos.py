@@ -4,9 +4,13 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import date, datetime
-from app.database import get_db, Contrato, LineaContrato, Cliente, Material, Usuario, CargoExtra
+from app.database import (
+    get_db, Contrato, LineaContrato, Cliente, Material, Usuario, CargoExtra,
+    NotaRemision, LineaNotaRemision,
+)
 from app.services.numero_a_letra import numero_a_letra
 from app.services.devolucion import calcular_devolucion, fecha_inicio_efectiva
+from app.services.saldo import calcular_saldo
 from app.auth import verify_password, log_audit, require_admin
 import os
 
@@ -97,6 +101,7 @@ def obtener_contrato(contrato_id: int, db: Session = Depends(get_db)):
             "precio_unitario": l.precio_unitario,
             "total_linea": l.total_linea,
             "precio_venta": l.material.precio_venta if l.material else 0,
+            "fecha_salida": str(l.fecha_salida) if l.fecha_salida else str(c.fecha_inicio),
         })
     return {
         "id": c.id,
@@ -420,27 +425,22 @@ def registrar_devolucion(contrato_id: int, body: DevolucionBody, request: Reques
     c.fecha_devolucion = body.fecha_devolucion
     c.dia_extra_cobrado = resultado["dia_extra"]
     c.estado = "terminado"
-
-    # Si hubo día extra, actualizar totales
-    if resultado["dia_extra"]:
-        total_extra_dia = c.total_diario_con_descuento if c.total_diario_con_descuento else c.total_diario
-        aplica_iva = c.incluye_iva if c.incluye_iva is not None else True
-        nuevo_iva = round(total_extra_dia * IVA_PCT, 2) if aplica_iva else 0.0
-        c.total_con_iva = round(c.total_con_iva + total_extra_dia + nuevo_iva, 2)
-        c.iva = round(c.iva + nuevo_iva, 2)
-        c.dias += 1
+    # El cobro real (incluyendo si cae o no dentro de la gracia de las 10am)
+    # lo calcula calcular_saldo() a partir de fecha_devolucion día por día —
+    # aquí ya no se modifican total_con_iva/iva/dias para evitar doble conteo.
 
     log_audit(db, request, "registrar_devolucion", "contrato", c.id,
               f"Devolución registrada para {c.folio}" + (" (día extra cobrado)" if resultado["dia_extra"] else ""))
     db.commit()
     db.refresh(c)
 
+    saldo = calcular_saldo(c)
     return {
         **resultado,
         "contrato_id": c.id,
         "folio": c.folio,
         "estado": c.estado,
-        "total_con_iva_final": c.total_con_iva,
+        "total_con_iva_final": saldo["monto_devengado"],
     }
 
 
@@ -498,3 +498,110 @@ def eliminar_cargo_extra(contrato_id: int, cargo_id: int, request: Request,
     db.delete(ce)
     db.commit()
     return {"ok": True}
+
+
+# ─── Agregar material a un contrato existente ─────────────────────────────────
+
+class LineaAgregarIn(BaseModel):
+    material_id: int
+    cantidad: int
+    precio_unitario: float
+
+
+class AgregarMaterialIn(BaseModel):
+    fecha: date
+    hora_salida: Optional[str] = None  # "HH:MM" — si es 17:00 o después, ese día no se cobra
+    entregado_por: Optional[str] = None
+    recibido_por: Optional[str] = None
+    lineas: List[LineaAgregarIn]
+
+
+def _siguiente_folio_remision(db: Session) -> str:
+    count = db.query(NotaRemision).count() + 1
+    return f"NR-{count:05d}"
+
+
+@router.post("/{contrato_id}/lineas", status_code=201)
+def agregar_material(contrato_id: int, data: AgregarMaterialIn, request: Request,
+                      db: Session = Depends(get_db)):
+    """Agrega material extra a un contrato ya activo (el cliente regresa por más).
+    Cada línea agregada cobra renta solo a partir de su propia fecha de salida
+    (con la misma regla de las 5pm que el contrato original), no desde el
+    inicio del contrato. Genera automáticamente la nota de salida de ese
+    material extra."""
+    c = db.query(Contrato).filter(Contrato.id == contrato_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Contrato no encontrado")
+    if c.estado != "activo":
+        raise HTTPException(status_code=400, detail="Solo se puede agregar material a un contrato activo")
+    if not data.lineas:
+        raise HTTPException(status_code=400, detail="Agrega al menos un material")
+
+    fecha_salida_ef = fecha_inicio_efectiva(data.fecha, data.hora_salida)
+
+    nuevas_lineas = []
+    for l in data.lineas:
+        if l.cantidad <= 0:
+            raise HTTPException(status_code=400, detail="La cantidad debe ser mayor a cero")
+        material = db.query(Material).filter(Material.id == l.material_id).first()
+        if not material:
+            raise HTTPException(status_code=404, detail=f"Material {l.material_id} no encontrado")
+        linea = LineaContrato(
+            contrato_id=contrato_id,
+            material_id=l.material_id,
+            cantidad=l.cantidad,
+            precio_unitario=l.precio_unitario,
+            total_linea=round(l.cantidad * l.precio_unitario, 2),
+            fecha_salida=fecha_salida_ef,
+        )
+        db.add(linea)
+        nuevas_lineas.append(linea)
+    db.flush()
+
+    # Recalcular los totales diarios "de catálogo" del contrato (solo para
+    # mostrarlos; el cobro real día a día lo calcula calcular_saldo()).
+    lineas_totales = [
+        {"material_id": l.material_id, "cantidad": l.cantidad, "precio_unitario": l.precio_unitario}
+        for l in c.lineas
+    ]
+    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(
+        lineas_totales, c.descuento_pct, c.incluye_iva if c.incluye_iva is not None else True
+    )
+    c.total_diario = total_diario
+    c.total_diario_con_descuento = total_con_descuento
+    c.iva = iva
+    c.total_con_iva = total_con_iva
+
+    folio = _siguiente_folio_remision(db)
+    nota = NotaRemision(
+        folio=folio,
+        contrato_id=contrato_id,
+        tipo="entrega",
+        fecha=data.fecha,
+        hora=data.hora_salida,
+        lugar_obra=c.lugar_obra,
+        entregado_por=data.entregado_por,
+        recibido_por=data.recibido_por,
+        observaciones="Material adicional agregado al contrato",
+    )
+    db.add(nota)
+    db.flush()
+    for linea in nuevas_lineas:
+        db.add(LineaNotaRemision(
+            nota_id=nota.id,
+            material_id=linea.material_id,
+            cantidad=linea.cantidad,
+            estado_material="bueno",
+        ))
+
+    log_audit(db, request, "agregar_material_contrato", "contrato", contrato_id,
+              f"Material extra agregado a {c.folio}: {len(nuevas_lineas)} línea(s), nota {folio}")
+    db.commit()
+
+    return {
+        "ok": True,
+        "nota_id": nota.id,
+        "nota_folio": nota.folio,
+        "lineas_agregadas": len(nuevas_lineas),
+        "fecha_salida": str(fecha_salida_ef),
+    }

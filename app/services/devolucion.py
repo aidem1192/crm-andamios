@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, time
 
 
 HORA_LIMITE_ENTREGA = time(17, 0)  # 5:00 PM
+HORA_LIMITE_ENTRADA = time(10, 0)  # 10:00 AM
 
 
 def fecha_inicio_efectiva(fecha_entrega: date, hora_entrega: str | None) -> date:
@@ -33,6 +34,28 @@ def fecha_inicio_efectiva(fecha_entrega: date, hora_entrega: str | None) -> date
     if time(h, m) >= HORA_LIMITE_ENTREGA:
         return fecha_entrega + timedelta(days=1)
     return fecha_entrega
+
+
+def fecha_entrada_efectiva(fecha_devolucion: date, hora_devolucion: str | None) -> date:
+    """
+    Regla de corte de entrada (devolución de material), simétrica a la de salida:
+      Si el material regresa antes de las 10:00 AM, ese día no se cobra — el
+      último día facturado es el anterior. Si regresa a las 10:00 AM o
+      después, ese día sí se cobra completo.
+
+    Se aplica por cada devolución (completa o parcial), no solo al cierre
+    final del contrato. Sin hora especificada, se cobra el día completo
+    (sin gracia) — igual que el criterio por defecto de fecha_inicio_efectiva.
+    """
+    if not hora_devolucion:
+        return fecha_devolucion
+    try:
+        h, m = (int(p) for p in hora_devolucion.split(":")[:2])
+    except (ValueError, AttributeError):
+        return fecha_devolucion
+    if time(h, m) < HORA_LIMITE_ENTRADA:
+        return fecha_devolucion - timedelta(days=1)
+    return fecha_devolucion
 
 
 def siguiente_dia_habil(d: date) -> date:
