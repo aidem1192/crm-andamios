@@ -3,6 +3,7 @@ Script temporal: actualiza precios (lista oficial 2027) y carga el inventario
 de bodegas (1604, 1602, 1414, 1410). Hace UPSERT por nombre (no duplica si ya
 existe); si no hay dato de inventario para un producto, no toca su stock actual.
 """
+# trigger rebuild con startCommand temporal
 from app.database import SessionLocal, Material, LineaKit
 
 db = SessionLocal()
