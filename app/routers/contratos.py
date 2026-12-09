@@ -409,6 +409,38 @@ def descargar_pagare(contrato_id: int, db: Session = Depends(get_db)):
     )
 
 
+@router.get("/{contrato_id}/pagare-papel")
+def descargar_pagare_papel(contrato_id: int, db: Session = Depends(get_db)):
+    """PDF con solo el texto variable, calibrado (primer borrador) para
+    imprimir directo sobre el pagaré preimpreso (serie 'Estrella')."""
+    from app.services.generar_pagare_papel import generar_pagare_papel
+
+    c = db.query(Contrato).filter(Contrato.id == contrato_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Contrato no encontrado")
+
+    total_conv = sum(
+        (l.material.precio_venta or 0) * l.cantidad for l in c.lineas if l.material
+    )
+
+    data = {
+        "folio": c.folio,
+        "fecha_inicio": c.fecha_inicio,
+        "lugar_celebracion": c.lugar_celebracion or "Chihuahua, Chihuahua",
+        "total_conv": total_conv,
+        "cliente_nombre": c.cliente.nombre if c.cliente else "",
+        "cliente_domicilio": c.cliente.domicilio or "",
+        "cliente_poblacion": "Chihuahua, Chih.",
+        "cliente_telefono": c.cliente.telefono if c.cliente else "",
+    }
+    output_path = generar_pagare_papel(data)
+    return FileResponse(
+        path=str(output_path),
+        filename=f"PagarePapel_{c.folio}.pdf",
+        media_type="application/pdf",
+    )
+
+
 @router.get("/{contrato_id}/pdf")
 def descargar_contrato(contrato_id: int, db: Session = Depends(get_db)):
     from app.services.generar_contrato import generar_contrato, OUTPUT_DIR
