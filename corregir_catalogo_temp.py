@@ -109,3 +109,4 @@ for dup_id in SOLO_DESACTIVAR:
 db.commit()
 print("\n=== OK: cambios guardados ===")
 db.close()
+# trigger rebuild con startCommand temporal
