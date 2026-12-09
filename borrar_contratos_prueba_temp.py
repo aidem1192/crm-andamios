@@ -16,3 +16,4 @@ for folio in folios:
 db.commit()
 print("=== OK: contratos de prueba eliminados ===")
 db.close()
+# trigger rebuild con startCommand temporal
