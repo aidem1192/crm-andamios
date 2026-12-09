@@ -108,3 +108,4 @@ for grupo in orden_grupos:
 db.commit()
 print(f"=== RESUMEN: {creados} contratos creados de {len(orden_grupos)} grupos, {len(errores)} errores ===")
 db.close()
+# trigger rebuild con startCommand temporal
