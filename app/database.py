@@ -275,6 +275,7 @@ class Pago(Base):
     monto = Column(Float, nullable=False)
     metodo_pago_id = Column(Integer, ForeignKey("metodos_pago.id"), nullable=False)
     referencia = Column(String(200))   # número de transferencia, cheque, etc.
+    pagado_por = Column(String(200))   # quién hizo el pago — solo para conciliar con el banco, no sale en el recibo
     notas = Column(Text)
     tipo_gasto = Column(String(50), default="renta")   # renta | deposito | flete | cargo_extra | reposicion | otro
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -610,6 +611,10 @@ def _migrar_columnas_nuevas():
         if "tipo_gasto" not in cols_p:
             with engine.connect() as conn:
                 conn.execute(text("ALTER TABLE pagos ADD COLUMN tipo_gasto VARCHAR(50) DEFAULT 'renta'"))
+                conn.commit()
+        if "pagado_por" not in cols_p:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE pagos ADD COLUMN pagado_por VARCHAR(200)"))
                 conn.commit()
 
     if "cotizaciones" in inspector.get_table_names():

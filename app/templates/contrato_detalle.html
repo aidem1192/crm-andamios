@@ -428,6 +428,12 @@
                    placeholder="Número de transferencia, cheque, etc.">
           </div>
           <div>
+            <label class="label">¿Quién hizo el pago?</label>
+            <input type="text" class="input" x-model="modalPago.pagado_por"
+                   placeholder="Nombre de quien pagó (cliente, empleado, etc.)">
+            <p class="text-xs text-gray-400 mt-1">Solo para conciliar con el banco — no sale en el recibo.</p>
+          </div>
+          <div>
             <label class="label">Notas</label>
             <input type="text" class="input text-xs" x-model="modalPago.notas">
           </div>
@@ -862,7 +868,7 @@ function contratoDetalle(id) {
     metodosPago: [],
     modalPago: {
       abierto: false, fecha: '', monto: 0, metodo_pago_id: '',
-      requiere_referencia: false, referencia: '', notas: '',
+      requiere_referencia: false, referencia: '', pagado_por: '', notas: '',
       error: '', guardando: false,
     },
     modalNota: {
@@ -915,6 +921,7 @@ function contratoDetalle(id) {
         metodo_pago_id: '',
         requiere_referencia: false,
         referencia: '',
+        pagado_por: '',
         notas: '',
         error: '',
         guardando: false,
@@ -946,6 +953,7 @@ function contratoDetalle(id) {
             monto: this.modalPago.monto,
             metodo_pago_id: this.modalPago.metodo_pago_id,
             referencia: this.modalPago.referencia || null,
+            pagado_por: this.modalPago.pagado_por || null,
             notas: this.modalPago.notas || null,
           }),
         });

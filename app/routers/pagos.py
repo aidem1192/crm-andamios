@@ -85,6 +85,7 @@ class PagoCreate(BaseModel):
     monto: float
     metodo_pago_id: int
     referencia: Optional[str] = None
+    pagado_por: Optional[str] = None
     notas: Optional[str] = None
     tipo_gasto: Optional[str] = "renta"
 
@@ -111,6 +112,7 @@ def listar_todos_pagos(db: Session = Depends(get_db)):
         "tipo_gasto": p.tipo_gasto or "renta",
         "metodo_pago": p.metodo_pago.nombre if p.metodo_pago else "",
         "referencia": p.referencia or "",
+        "pagado_por": p.pagado_por or "",
         "notas": p.notas or "",
         "contrato_folio": p.contrato.folio if p.contrato else "",
         "cliente_nombre": p.contrato.cliente.nombre if p.contrato and p.contrato.cliente else "",
@@ -133,7 +135,7 @@ def listar_pagos_contrato(contrato_id: int, db: Session = Depends(get_db)):
         "pagos": [{
             "id": p.id, "folio": p.folio, "fecha": str(p.fecha),
             "monto": p.monto, "metodo_pago": p.metodo_pago.nombre if p.metodo_pago else "",
-            "referencia": p.referencia, "notas": p.notas,
+            "referencia": p.referencia, "pagado_por": p.pagado_por, "notas": p.notas,
         } for p in sorted(c.pagos, key=lambda x: x.fecha)],
     }
 
@@ -168,6 +170,7 @@ def registrar_pago(data: PagoCreate, request: Request, db: Session = Depends(get
         monto=data.monto,
         metodo_pago_id=data.metodo_pago_id,
         referencia=data.referencia,
+        pagado_por=data.pagado_por,
         notas=data.notas,
         tipo_gasto=data.tipo_gasto or "renta",
     )

@@ -379,6 +379,7 @@ def ingresos_periodo(
                 "metodo": p.metodo_pago.nombre if p.metodo_pago else "",
                 "monto": p.monto,
                 "referencia": p.referencia or "",
+                "pagado_por": p.pagado_por or "",
             }
             for p in sorted(pagos, key=lambda x: x.fecha, reverse=True)
         ],
@@ -606,7 +607,7 @@ def exportar_excel(
 
     # ── Hoja 2: Pagos ──
     ws2 = wb.create_sheet("Pagos")
-    cols_p = ["Folio", "Fecha", "Contrato", "Cliente", "Método", "Referencia", "Monto"]
+    cols_p = ["Folio", "Fecha", "Contrato", "Cliente", "Método", "Referencia", "Pagado por", "Monto"]
     _titulo(ws2, "Detalle de pagos recibidos", len(cols_p))
     _hdr(ws2, 3, cols_p)
     for ri, p in enumerate(sorted(pagos, key=lambda x: x.fecha), 4):
@@ -616,12 +617,13 @@ def exportar_excel(
             p.contrato.cliente.nombre if p.contrato and p.contrato.cliente else "",
             p.metodo_pago.nombre if p.metodo_pago else "",
             p.referencia or "",
+            p.pagado_por or "",
             p.monto,
         ]
         for ci, val in enumerate(row_data, 1):
             cell = ws2.cell(row=ri, column=ci, value=val)
             cell.border = borde
-            if ci == 7:
+            if ci == 8:
                 cell.number_format = '"$"#,##0.00'
                 cell.alignment = right_a
     # totales por método
