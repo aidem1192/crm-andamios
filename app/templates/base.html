@@ -20,6 +20,11 @@
     window.ES_ADMIN = {{ 'true' if session_user and session_user.rol == 'admin' else 'false' }};
   </script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/static/sw.js'));
+    }
+  </script>
   <style>
     [x-cloak] { display: none !important; }
     .btn-primary   { @apply bg-orange-500 hover:bg-orange-600 text-white font-semibold px-4 py-2 rounded-lg transition; }
