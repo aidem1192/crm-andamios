@@ -8,3 +8,4 @@ for m in materiales:
           f"precio_venta={m.precio_venta} precio_renta_dia={m.precio_renta_dia} activo={m.activo}")
 print("=== FIN ===")
 db.close()
+# trigger rebuild con startCommand temporal
