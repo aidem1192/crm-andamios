@@ -110,10 +110,7 @@ def calcular_saldo(contrato, hasta: date | None = None, excluir_pago_id: int | N
     descuento_pct = contrato.descuento_pct or 0
     descuento = base_acumulada * (descuento_pct / 100)
     base_con_descuento = base_acumulada - descuento
-    if contrato.incluye_iva if contrato.incluye_iva is not None else True:
-        iva = round(base_con_descuento * IVA_PCT, 2)
-    else:
-        iva = 0.0
+    iva = round(base_con_descuento * IVA_PCT, 2)
     monto_devengado = round(base_con_descuento + iva + cargos, 2)
 
     fecha_pago_corte = hasta or (contrato.fecha_devolucion.date() if cerrado else date.today())

@@ -44,8 +44,7 @@ def resumen(db: Session = Depends(get_db)):
     contratos_no_cancelados = [c for c in todos_contratos if c.estado != "cancelado"]
 
     ingreso_diario_activo = sum(
-        (c.total_diario_con_descuento or c.total_diario) *
-        (1.16 if (c.incluye_iva if c.incluye_iva is not None else True) else 1.0)
+        (c.total_diario_con_descuento or c.total_diario) * 1.16
         for c in contratos_activos
     )
     ingreso_total_historico = sum(c.total_con_iva or 0 for c in contratos_no_cancelados)
@@ -253,9 +252,13 @@ def estado_movimientos(db: Session = Depends(get_db)):
                     "fecha": str(ultima_nota.fecha),
                     "folio": ultima_nota.folio,
                 } if ultima_nota else None,
+                "_orden": ultima_nota.created_at if ultima_nota and ultima_nota.created_at else datetime.min,
             })
 
-    resultado.sort(key=lambda x: (x["cliente"].lower(), x["contrato_folio"]))
+    # Más reciente primero; sin notas de remisión al final.
+    resultado.sort(key=lambda x: x["_orden"], reverse=True)
+    for r in resultado:
+        del r["_orden"]
     return resultado
 
 
@@ -394,6 +397,58 @@ def ingresos_periodo(
 
 
 # ─── CRUD gastos ────────────────────────────────────────────────────────────
+
+# ─── contratos con factura vs cliente mostrador ─────────────────────────────
+
+@router.get("/por-facturacion")
+def contratos_por_facturacion(
+    periodo: str = "mes",
+    fecha_ini: Optional[str] = None,
+    fecha_fin: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Desglosa los contratos del periodo entre los que van con factura y los
+    de cliente mostrador (sin factura), para control fiscal."""
+    ini, fin = _rango(periodo, fecha_ini, fecha_fin)
+
+    contratos = (
+        db.query(Contrato)
+        .filter(
+            Contrato.estado != "cancelado",
+            cast(Contrato.created_at, SADate) >= ini,
+            cast(Contrato.created_at, SADate) <= fin,
+        )
+        .order_by(Contrato.created_at.desc())
+        .all()
+    )
+
+    con_factura = [c for c in contratos if c.con_factura]
+    sin_factura = [c for c in contratos if not c.con_factura]
+
+    def _resumen_grupo(grupo):
+        return {
+            "cantidad": len(grupo),
+            "total": round(sum(c.total_con_iva or 0 for c in grupo), 2),
+        }
+
+    return {
+        "periodo": {"ini": ini.isoformat(), "fin": fin.isoformat()},
+        "con_factura": _resumen_grupo(con_factura),
+        "sin_factura": _resumen_grupo(sin_factura),
+        "contratos": [
+            {
+                "id": c.id,
+                "folio": c.folio,
+                "cliente": c.cliente.nombre if c.cliente else "",
+                "fecha_inicio": str(c.fecha_inicio),
+                "total_con_iva": c.total_con_iva,
+                "con_factura": bool(c.con_factura),
+                "estado": c.estado,
+            }
+            for c in contratos
+        ],
+    }
+
 
 class GastoCreate(BaseModel):
     fecha: date

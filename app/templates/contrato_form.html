@@ -265,14 +265,18 @@
         Totales
       </h2>
 
-      <!-- IVA -->
-      <div class="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center gap-3">
-        <label class="flex items-center gap-2 cursor-pointer select-none">
-          <input type="checkbox" class="w-4 h-4 accent-orange-500" x-model="form.incluye_iva" @change="calcularTotales()">
-          <span class="text-sm font-medium text-gray-700">Cobrar IVA (16%)</span>
-        </label>
-        <span class="text-xs text-gray-400" x-show="!form.incluye_iva">Sin IVA — precio final directo</span>
-        <span class="text-xs text-gray-400" x-show="form.incluye_iva">Se agrega 16% al total</span>
+      <!-- Facturación -->
+      <div class="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center gap-3 flex-wrap">
+        <span class="text-sm font-medium text-gray-700">Este contrato es:</span>
+        <div class="flex gap-1">
+          <button type="button" @click="form.con_factura = false"
+                  :class="!form.con_factura ? 'bg-gray-700 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
+                  class="px-3 py-1.5 rounded-lg text-sm font-medium transition">🛒 Cliente mostrador</button>
+          <button type="button" @click="form.con_factura = true"
+                  :class="form.con_factura ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'"
+                  class="px-3 py-1.5 rounded-lg text-sm font-medium transition">🧾 Con factura</button>
+        </div>
+        <span class="text-xs text-gray-400">El IVA (16%) siempre se agrega; esto solo es para tus reportes de facturación.</span>
       </div>
 
       <!-- Descuento -->
@@ -314,12 +318,12 @@
           <span class="text-gray-600">Total con descuento</span>
           <span class="font-semibold" x-text="'$' + totales.total_con_descuento.toFixed(2)"></span>
         </div>
-        <div class="flex justify-between" x-show="form.incluye_iva">
+        <div class="flex justify-between">
           <span class="text-gray-600">IVA (16%)</span>
           <span x-text="'$' + totales.iva.toFixed(2)"></span>
         </div>
         <div class="flex justify-between border-t pt-2 text-base">
-          <span class="font-bold text-gray-800" x-text="form.incluye_iva ? 'Total diario c/IVA' : 'Total diario (sin IVA)'"></span>
+          <span class="font-bold text-gray-800">Total diario c/IVA</span>
           <span class="font-bold text-orange-600 text-lg" x-text="'$' + totales.total_con_iva.toFixed(2)"></span>
         </div>
         <div class="text-xs text-gray-500 italic" x-text="'Son: ' + totales.importe_letra"></div>
@@ -365,7 +369,7 @@ function contratoForm() {
       lugar_celebracion: 'ANDAMIOS Y DERIVADOS',
       descuento_pct: 0,
       pin_descuento: '',
-      incluye_iva: true,
+      con_factura: false,
       cargos_extra: [],
     },
     clienteBusqueda: '',
@@ -461,7 +465,7 @@ function contratoForm() {
       const total_diario = lineas.reduce((s, l) => s + l.cantidad * l.precio_unitario, 0);
       const descuento = total_diario * (this.form.descuento_pct / 100);
       const total_con_descuento = total_diario - descuento;
-      const iva = this.form.incluye_iva ? total_con_descuento * 0.16 : 0;
+      const iva = total_con_descuento * 0.16;
       const total_con_iva = total_con_descuento + iva;
       this.totales = { total_diario, total_con_descuento, iva, total_con_iva, importe_letra: '' };
       // Get importe en letra del servidor
@@ -469,7 +473,7 @@ function contratoForm() {
         fetch('/api/contratos/calcular-totales', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lineas, descuento_pct: this.form.descuento_pct, incluye_iva: this.form.incluye_iva })
+          body: JSON.stringify({ lineas, descuento_pct: this.form.descuento_pct })
         }).then(r => r.json()).then(d => { this.totales = d; });
       }
     },
@@ -535,7 +539,7 @@ function contratoForm() {
           lugar_celebracion: this.form.lugar_celebracion,
           descuento_pct: this.form.descuento_pct,
           pin_descuento: this.form.pin_descuento,
-          incluye_iva: this.form.incluye_iva,
+          con_factura: this.form.con_factura,
           lineas: lineasValidas.map(l => ({
             material_id: l.material_id,
             cantidad: l.cantidad,

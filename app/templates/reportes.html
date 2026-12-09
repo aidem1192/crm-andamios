@@ -131,6 +131,44 @@
       </div>
     </div>
 
+    <!-- Con factura vs cliente mostrador -->
+    <div class="card">
+      <h2 class="font-semibold text-gray-700 mb-3">Con factura vs. cliente mostrador (periodo)</h2>
+      <template x-if="(facturacion.contratos||[]).length === 0">
+        <div class="text-gray-400 text-sm">Sin contratos en este periodo.</div>
+      </template>
+      <div class="space-y-3" x-show="(facturacion.contratos||[]).length > 0">
+        <div class="flex items-center gap-3">
+          <div class="flex-1">
+            <div class="flex justify-between text-sm mb-1">
+              <span class="font-medium text-blue-700">🧾 Con factura</span>
+              <span class="text-blue-700 font-semibold">
+                <span x-text="facturacion.con_factura ? facturacion.con_factura.cantidad : 0"></span> ·
+                $<span x-text="fmt(facturacion.con_factura ? facturacion.con_factura.total : 0)"></span>
+              </span>
+            </div>
+            <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div class="h-full bg-blue-500 rounded-full transition-all" :style="'width:' + pctFacturacion('con_factura') + '%'"></div>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="flex-1">
+            <div class="flex justify-between text-sm mb-1">
+              <span class="font-medium text-gray-600">🛒 Cliente mostrador</span>
+              <span class="text-gray-600 font-semibold">
+                <span x-text="facturacion.sin_factura ? facturacion.sin_factura.cantidad : 0"></span> ·
+                $<span x-text="fmt(facturacion.sin_factura ? facturacion.sin_factura.total : 0)"></span>
+              </span>
+            </div>
+            <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div class="h-full bg-gray-400 rounded-full transition-all" :style="'width:' + pctFacturacion('sin_factura') + '%'"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Tendencia semanal -->
     <div class="card">
       <h2 class="font-semibold text-gray-700 mb-3">Tendencia de cobros por semana</h2>
@@ -528,6 +566,7 @@ function reportesPage() {
     corteFecha: hoy,
     ingresosPorMes: [],
     periodo: {},
+    facturacion: {},
     selPeriodo: 'mes',
     rangoIni: primerDiaMes,
     rangoFin: hoy,
@@ -558,11 +597,16 @@ function reportesPage() {
     },
 
     async cargarPeriodo() {
-      let url = `/api/reportes/ingresos-periodo?periodo=${this.selPeriodo}`;
+      let sufijo = `periodo=${this.selPeriodo}`;
       if (this.selPeriodo === 'personalizado' && this.rangoIni && this.rangoFin) {
-        url += `&fecha_ini=${this.rangoIni}&fecha_fin=${this.rangoFin}`;
+        sufijo += `&fecha_ini=${this.rangoIni}&fecha_fin=${this.rangoFin}`;
       }
-      this.periodo = await fetch(url).then(r => r.json());
+      const [periodo, facturacion] = await Promise.all([
+        fetch(`/api/reportes/ingresos-periodo?${sufijo}`).then(r => r.json()),
+        fetch(`/api/reportes/por-facturacion?${sufijo}`).then(r => r.json()),
+      ]);
+      this.periodo = periodo;
+      this.facturacion = facturacion;
     },
 
     fmt(v) { return Number(v || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
@@ -589,6 +633,14 @@ function reportesPage() {
     pctMetodo(monto) {
       const total = this.periodo.total_cobrado || 1;
       return Math.round((monto / total) * 100);
+    },
+
+    pctFacturacion(grupo) {
+      const cf = this.facturacion.con_factura ? this.facturacion.con_factura.total : 0;
+      const sf = this.facturacion.sin_factura ? this.facturacion.sin_factura.total : 0;
+      const total = (cf + sf) || 1;
+      const monto = grupo === 'con_factura' ? cf : sf;
+      return Math.max(Math.round((monto / total) * 100), 2);
     },
 
     exportarExcel() {

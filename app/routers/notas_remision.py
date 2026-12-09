@@ -194,3 +194,36 @@ def descargar_nota_pdf(nota_id: int, db: Session = Depends(get_db)):
         filename=f"NotaRemision_{n.folio}.pdf",
         media_type="application/pdf",
     )
+
+
+@router.get("/{nota_id}/pdf-papel")
+def descargar_nota_pdf_papel(nota_id: int, db: Session = Depends(get_db)):
+    """PDF con solo el texto variable, calibrado para imprimir directo sobre el
+    papel preimpreso foliado (media carta). Mismo layout para entrega y devolución."""
+    from app.services.generar_nota_papel import generar_nota_papel
+
+    n = db.query(NotaRemision).filter(NotaRemision.id == nota_id).first()
+    if not n:
+        raise HTTPException(status_code=404, detail="Nota de remisión no encontrada")
+
+    lineas_data = [{
+        "material": l.material.nombre if l.material else "",
+        "cantidad": l.cantidad,
+    } for l in n.lineas]
+
+    data = {
+        "folio": n.folio,
+        "fecha": n.fecha,
+        "contrato_folio": n.contrato.folio if n.contrato else "",
+        "cliente_nombre": n.contrato.cliente.nombre if n.contrato and n.contrato.cliente else "",
+        "direccion": n.contrato.cliente.domicilio if n.contrato and n.contrato.cliente else "",
+        "lugar_obra": n.lugar_obra,
+        "lineas": lineas_data,
+    }
+
+    output_path = generar_nota_papel(data)
+    return FileResponse(
+        path=str(output_path),
+        filename=f"NotaPapel_{n.folio}.pdf",
+        media_type="application/pdf",
+    )

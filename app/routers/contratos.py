@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List
@@ -11,6 +11,7 @@ from app.database import (
 from app.services.numero_a_letra import numero_a_letra
 from app.services.devolucion import calcular_devolucion, fecha_inicio_efectiva
 from app.services.saldo import calcular_saldo
+from app.services import excel_io
 from app.auth import verify_password, log_audit, require_admin
 import os
 
@@ -44,21 +45,18 @@ class ContratoCreate(BaseModel):
     descuento_pct: float = 0.0
     pin_descuento: Optional[str] = None
     notas: Optional[str] = None
-    incluye_iva: bool = True
+    con_factura: bool = False
     lineas: List[LineaContratoSchema]
     cargos_extra: List[CargoExtraSchema] = []
 
 
-def _calcular_totales(lineas_data: list, descuento_pct: float, incluye_iva: bool = True):
+def _calcular_totales(lineas_data: list, descuento_pct: float):
+    """Todo contrato lleva IVA; lo que varía es si va con factura o a cliente mostrador."""
     total_diario = sum(l["cantidad"] * l["precio_unitario"] for l in lineas_data)
     descuento_monto = total_diario * (descuento_pct / 100)
     total_con_descuento = total_diario - descuento_monto
-    if incluye_iva:
-        iva = round(total_con_descuento * IVA_PCT, 2)
-        total_con_iva = round(total_con_descuento + iva, 2)
-    else:
-        iva = 0.0
-        total_con_iva = round(total_con_descuento, 2)
+    iva = round(total_con_descuento * IVA_PCT, 2)
+    total_con_iva = round(total_con_descuento + iva, 2)
     return total_diario, total_con_descuento, iva, total_con_iva
 
 
@@ -83,6 +81,127 @@ def listar_contratos(db: Session = Depends(get_db)):
             "estado": c.estado,
         })
     return result
+
+
+@router.get("/plantilla-excel")
+def descargar_plantilla_contratos():
+    buf = excel_io.plantilla_contratos()
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=plantilla_contratos_activos.xlsx"},
+    )
+
+
+@router.post("/importar-excel")
+async def importar_contratos_excel(request: Request, archivo: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Carga masiva de contratos activos (migración). Cada fila es una línea de
+    material; varias filas con el mismo 'grupo' forman un solo contrato."""
+    if not archivo.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(status_code=400, detail="El archivo debe ser un Excel (.xlsx)")
+
+    contenido = await archivo.read()
+    try:
+        filas = excel_io.leer_filas(contenido)
+    except Exception:
+        raise HTTPException(status_code=400, detail="No se pudo leer el archivo. Verifica que sea un .xlsx válido.")
+
+    grupos: dict[str, list] = {}
+    orden_grupos: list[str] = []
+    for idx, fila in enumerate(filas, start=2):
+        grupo = excel_io.limpiar_texto(fila.get("grupo"))
+        if not grupo:
+            continue
+        if grupo not in grupos:
+            grupos[grupo] = []
+            orden_grupos.append(grupo)
+        grupos[grupo].append((idx, fila))
+
+    creados = 0
+    errores = []
+    for grupo in orden_grupos:
+        filas_grupo = grupos[grupo]
+        primer_idx = filas_grupo[0][0]
+        try:
+            primera = filas_grupo[0][1]
+            nombre_cliente = excel_io.limpiar_texto(primera.get("cliente_nombre"))
+            if not nombre_cliente:
+                raise ValueError("falta cliente_nombre")
+            cliente = db.query(Cliente).filter(Cliente.nombre.ilike(nombre_cliente)).first()
+            if not cliente:
+                raise ValueError(f"cliente '{nombre_cliente}' no existe (impórtalo primero en Clientes)")
+
+            fecha_ini_raw = primera.get("fecha_inicio")
+            fecha_fin_raw = primera.get("fecha_fin")
+            fecha_ini = fecha_ini_raw.date() if isinstance(fecha_ini_raw, datetime) else date.fromisoformat(str(fecha_ini_raw))
+            fecha_fin = fecha_fin_raw.date() if isinstance(fecha_fin_raw, datetime) else date.fromisoformat(str(fecha_fin_raw))
+            if fecha_fin < fecha_ini:
+                raise ValueError("fecha_fin es anterior a fecha_inicio")
+            dias = (fecha_fin - fecha_ini).days + 1
+
+            descuento_pct = float(primera.get("descuento_pct") or 0)
+            con_factura_raw = excel_io.limpiar_texto(primera.get("con_factura"))
+            con_factura = (con_factura_raw or "no").strip().lower() in ("si", "sí", "1", "true")
+            folio_deseado = excel_io.limpiar_texto(primera.get("folio"))
+            if folio_deseado and db.query(Contrato).filter(Contrato.folio == folio_deseado).first():
+                raise ValueError(f"el folio '{folio_deseado}' ya existe")
+
+            lineas_data = []
+            for fidx, fila in filas_grupo:
+                nombre_material = excel_io.limpiar_texto(fila.get("material_nombre"))
+                if not nombre_material:
+                    raise ValueError(f"fila {fidx}: falta material_nombre")
+                material = db.query(Material).filter(Material.nombre.ilike(nombre_material)).first()
+                if not material:
+                    raise ValueError(f"fila {fidx}: material '{nombre_material}' no existe (impórtalo primero en Materiales)")
+                cantidad = int(fila.get("cantidad") or 0)
+                if cantidad <= 0:
+                    raise ValueError(f"fila {fidx}: cantidad debe ser mayor a 0")
+                precio_unitario = float(fila.get("precio_unitario") or 0)
+                lineas_data.append({
+                    "material_id": material.id, "cantidad": cantidad, "precio_unitario": precio_unitario,
+                })
+
+            total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(
+                lineas_data, descuento_pct)
+
+            contrato = Contrato(
+                folio=folio_deseado or _siguiente_folio(db),
+                cliente_id=cliente.id,
+                fecha_inicio=fecha_ini,
+                fecha_fin=fecha_fin,
+                dias=dias,
+                lugar_obra=excel_io.limpiar_texto(primera.get("lugar_obra")),
+                total_diario=total_diario,
+                descuento_pct=descuento_pct,
+                descuento_autorizado=descuento_pct > 0,
+                total_diario_con_descuento=total_con_descuento,
+                iva=iva,
+                total_con_iva=total_con_iva,
+                incluye_iva=True,
+                con_factura=con_factura,
+                estado="activo",
+                notas=excel_io.limpiar_texto(primera.get("notas")),
+            )
+            db.add(contrato)
+            db.flush()
+            for l in lineas_data:
+                db.add(LineaContrato(
+                    contrato_id=contrato.id,
+                    material_id=l["material_id"],
+                    cantidad=l["cantidad"],
+                    precio_unitario=l["precio_unitario"],
+                    total_linea=l["cantidad"] * l["precio_unitario"],
+                    fecha_salida=fecha_ini,
+                ))
+            creados += 1
+        except (ValueError, TypeError) as e:
+            errores.append(f"Grupo '{grupo}' (fila {primer_idx}): {e}")
+
+    log_audit(db, request, "importar_contratos", "contrato", None,
+              f"Importación Excel: {creados} contratos activos creados")
+    db.commit()
+    return {"creados": creados, "total_grupos": len(orden_grupos), "errores": errores}
 
 
 @router.get("/{contrato_id}")
@@ -128,7 +247,7 @@ def obtener_contrato(contrato_id: int, db: Session = Depends(get_db)):
         "iva": c.iva,
         "total_con_iva": c.total_con_iva,
         "importe_letra": numero_a_letra(c.total_con_iva or 0),
-        "incluye_iva": c.incluye_iva if c.incluye_iva is not None else True,
+        "con_factura": bool(c.con_factura),
         "estado": c.estado,
         "notas": c.notas,
         "motivo_cancelacion": c.motivo_cancelacion,
@@ -203,7 +322,7 @@ def crear_contrato(data: ContratoCreate, request: Request, db: Session = Depends
             "precio_unitario": l.precio_unitario,
         })
 
-    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(lineas_data, data.descuento_pct, data.incluye_iva)
+    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(lineas_data, data.descuento_pct)
 
     folio = _siguiente_folio(db)
     contrato = Contrato(
@@ -221,7 +340,8 @@ def crear_contrato(data: ContratoCreate, request: Request, db: Session = Depends
         total_diario_con_descuento=total_con_descuento,
         iva=iva,
         total_con_iva=total_con_iva,
-        incluye_iva=data.incluye_iva,
+        incluye_iva=True,
+        con_factura=data.con_factura,
         notas=data.notas,
     )
     db.add(contrato)
@@ -371,8 +491,7 @@ def calcular_totales(data: dict):
     """Endpoint para calcular totales en tiempo real desde el frontend."""
     lineas = data.get("lineas", [])
     descuento_pct = float(data.get("descuento_pct", 0))
-    incluye_iva = bool(data.get("incluye_iva", True))
-    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(lineas, descuento_pct, incluye_iva)
+    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(lineas, descuento_pct)
     return {
         "total_diario": round(total_diario, 2),
         "total_con_descuento": round(total_con_descuento, 2),
@@ -565,7 +684,7 @@ def agregar_material(contrato_id: int, data: AgregarMaterialIn, request: Request
         for l in c.lineas
     ]
     total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(
-        lineas_totales, c.descuento_pct, c.incluye_iva if c.incluye_iva is not None else True
+        lineas_totales, c.descuento_pct
     )
     c.total_diario = total_diario
     c.total_diario_con_descuento = total_con_descuento

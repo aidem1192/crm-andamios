@@ -135,7 +135,8 @@ class Contrato(Base):
     estado = Column(String(20), default="activo")
     notas = Column(Text)
     motivo_cancelacion = Column(Text, nullable=True)
-    incluye_iva = Column(Boolean, default=True)
+    incluye_iva = Column(Boolean, default=True)  # histórico: siempre True, todo contrato lleva IVA
+    con_factura = Column(Boolean, default=False)  # True = requiere factura; False = cliente mostrador
     # Devolución real
     fecha_devolucion = Column(DateTime, nullable=True)
     dia_extra_cobrado = Column(Boolean, default=False)
@@ -578,6 +579,10 @@ def _migrar_columnas_nuevas():
         if "incluye_iva" not in cols_c:
             with engine.connect() as conn:
                 conn.execute(text("ALTER TABLE contratos ADD COLUMN incluye_iva BOOLEAN DEFAULT TRUE"))
+                conn.commit()
+        if "con_factura" not in cols_c:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE contratos ADD COLUMN con_factura BOOLEAN DEFAULT FALSE"))
                 conn.commit()
 
     if "clientes" in inspector.get_table_names():

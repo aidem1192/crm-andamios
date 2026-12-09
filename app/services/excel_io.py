@@ -19,9 +19,10 @@ def _build_workbook(headers: list[str], ejemplo: list, notas: list[str], anchos:
         c.fill = HEADER_FILL
         c.alignment = Alignment(vertical="center")
 
-    if ejemplo:
-        for col, val in enumerate(ejemplo, start=1):
-            ws.cell(row=2, column=col, value=val)
+    filas_ejemplo = ejemplo if (ejemplo and isinstance(ejemplo[0], (list, tuple))) else ([ejemplo] if ejemplo else [])
+    for row_offset, fila in enumerate(filas_ejemplo):
+        for col, val in enumerate(fila, start=1):
+            ws.cell(row=2 + row_offset, column=col, value=val)
 
     for col, ancho in enumerate(anchos or [20] * len(headers), start=1):
         ws.column_dimensions[get_column_letter(col)].width = ancho
@@ -80,6 +81,36 @@ def plantilla_materiales() -> io.BytesIO:
     ]
     anchos = [28, 20, 16, 16, 14, 16, 14, 30, 10]
     return _build_workbook(headers, ejemplo, notas, anchos)
+
+
+def plantilla_contratos() -> io.BytesIO:
+    headers = ["grupo", "folio", "cliente_nombre", "fecha_inicio", "fecha_fin", "lugar_obra",
+               "material_nombre", "cantidad", "precio_unitario", "descuento_pct", "con_factura", "notas"]
+    ejemplo = [1, "", "Gilberto Loya Castillo", "2026-11-20", "2026-12-20", "Edificio Centro",
+               "Marco de andamio 90x190", 10, 8.0, 0, "no", "Contrato migrado del sistema anterior"]
+    ejemplo2 = [1, "", "Gilberto Loya Castillo", "2026-11-20", "2026-12-20", "Edificio Centro",
+                "Base regulable", 10, 3.0, 0, "no", ""]
+    notas = [
+        "Instrucciones para cargar contratos activos",
+        "",
+        "1. No modifiques ni borres los encabezados de la fila 1 (hoja 'Datos').",
+        "2. Las filas 2 y 3 son un ejemplo de UN solo contrato con dos materiales; bórralas o sobreescríbelas.",
+        "3. 'grupo' agrupa los renglones de un mismo contrato: repite el mismo valor de 'grupo' en cada "
+        "línea de material que pertenezca al mismo contrato (un contrato con 3 materiales = 3 filas con el mismo 'grupo').",
+        "4. 'cliente_nombre' y 'material_nombre' deben coincidir exactamente con un registro ya existente "
+        "en Clientes / Materiales (impórtalos primero si hacen falta).",
+        "5. 'folio' es opcional: déjalo vacío para que el sistema asigne uno automático, o escribe el folio "
+        "de tu contrato anterior para conservarlo.",
+        "6. Campos obligatorios por fila: grupo, cliente_nombre, fecha_inicio, fecha_fin, material_nombre, "
+        "cantidad, precio_unitario.",
+        "7. 'fecha_inicio' y 'fecha_fin' en formato AAAA-MM-DD. Pueden ser fechas pasadas (contratos que ya empezaron).",
+        "8. 'descuento_pct' es opcional (0 si no aplica). Todo contrato lleva IVA (16%) automáticamente.",
+        "9. 'con_factura': 'si' si el cliente requiere factura, 'no' si es cliente mostrador (si no, usa 'no').",
+        "10. El contrato se carga como ACTIVO; usa la app para registrar devoluciones después.",
+        "11. Guarda el archivo en formato .xlsx y súbelo en la sección Contratos.",
+    ]
+    anchos = [8, 12, 26, 14, 14, 24, 26, 10, 14, 14, 12, 30]
+    return _build_workbook(headers, [ejemplo, ejemplo2], notas, anchos)
 
 
 def leer_filas(archivo_bytes: bytes) -> list[dict]:
