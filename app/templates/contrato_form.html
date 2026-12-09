@@ -20,7 +20,7 @@
       <!-- Buscador de cliente -->
       <div class="relative mb-4">
         <label class="label">Buscar cliente</label>
-        <input type="text" class="input" placeholder="Escribe el nombre del cliente..."
+        <input type="text" class="input text-lg py-3" placeholder="Escribe el nombre del cliente..."
                x-model="clienteBusqueda"
                @input.debounce.300ms="buscarClientes()"
                @focus="clienteDropdownAbierto = clientesSugeridos.length > 0"
@@ -28,16 +28,16 @@
                autocomplete="off">
         <div x-show="clienteDropdownAbierto && clientesSugeridos.length > 0"
              @click.outside="clienteDropdownAbierto = false"
-             class="absolute z-10 bg-white border border-gray-200 rounded-lg shadow-lg w-full mt-1 max-h-48 overflow-y-auto">
+             class="absolute z-10 bg-white border border-gray-200 rounded-lg shadow-lg w-full mt-1 max-h-64 overflow-y-auto">
           <template x-for="c in clientesSugeridos" :key="c.id">
-            <div class="px-4 py-2 cursor-pointer text-sm"
+            <div class="px-4 py-3 cursor-pointer text-base"
                  :class="c.lista_negra ? 'bg-red-50 hover:bg-red-100 opacity-80' : 'hover:bg-orange-50'"
                  @click="seleccionarCliente(c); clienteDropdownAbierto = false">
               <div class="flex items-center gap-2">
                 <span class="font-medium" x-text="c.nombre"></span>
                 <span x-show="c.lista_negra" class="text-xs font-bold text-red-600">⛔ LISTA NEGRA</span>
               </div>
-              <div class="text-gray-400 text-xs" x-text="c.telefono || ''"></div>
+              <div class="text-gray-400 text-sm" x-text="c.telefono || ''"></div>
             </div>
           </template>
         </div>
@@ -135,9 +135,9 @@
           <tbody>
             <template x-for="(linea, i) in form.lineas" :key="i">
               <tr class="border-b last:border-0">
-                <td class="py-1.5 pr-2">
+                <td class="py-2 pr-2">
                   <div class="relative" x-data="{ open: false, q: '' }">
-                    <input type="text" class="input text-sm"
+                    <input type="text" class="input text-base py-3"
                            :value="linea.material_nombre"
                            @input="q = $event.target.value; buscarMateriales(q, i); open = true"
                            @focus="open = true"
@@ -145,25 +145,25 @@
                            autocomplete="off">
                     <div x-show="open && materialesFiltrados.length > 0 && lineaActiva === i"
                          @click.outside="open = false"
-                         class="absolute z-20 bg-white border border-gray-200 rounded-lg shadow-lg w-full mt-1 max-h-40 overflow-y-auto">
+                         class="absolute z-20 bg-white border border-gray-200 rounded-lg shadow-lg w-full mt-1 max-h-56 overflow-y-auto">
                       <template x-for="m in materialesFiltrados" :key="m.id">
-                        <div class="px-3 py-2 hover:bg-orange-50 cursor-pointer"
+                        <div class="px-4 py-3 hover:bg-orange-50 cursor-pointer"
                              @click="seleccionarMaterial(m, i); open = false">
-                          <div class="font-medium text-sm" x-text="m.nombre"></div>
-                          <div class="text-xs text-gray-400" x-text="'$' + m.precio_renta_dia + '/día'"></div>
+                          <div class="font-medium text-base" x-text="m.nombre"></div>
+                          <div class="text-sm text-gray-400" x-text="'$' + m.precio_renta_dia + '/día'"></div>
                         </div>
                       </template>
                     </div>
                   </div>
                 </td>
-                <td class="py-1.5 pr-2">
-                  <input type="number" class="input text-sm text-center" x-model.number="linea.cantidad"
+                <td class="py-2 pr-2">
+                  <input type="number" class="input text-base py-3 text-center" x-model.number="linea.cantidad"
                          min="1" @change="calcularTotales()" placeholder="1">
                 </td>
-                <td class="py-1.5 pr-2">
+                <td class="py-2 pr-2">
                   <div class="relative">
-                    <span class="absolute left-3 top-2 text-gray-400">$</span>
-                    <input type="number" class="input text-sm pl-6" x-model.number="linea.precio_unitario"
+                    <span class="absolute left-3 top-3 text-gray-400">$</span>
+                    <input type="number" class="input text-base py-3 pl-6" x-model.number="linea.precio_unitario"
                            step="0.01" min="0" @change="calcularTotales()" placeholder="0.00">
                   </div>
                 </td>

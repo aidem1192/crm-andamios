@@ -201,7 +201,7 @@
                 <div class="flex justify-between items-start">
                   <div>
                     <span class="font-semibold text-blue-700" x-text="n.folio"></span>
-                    <span class="text-gray-400 text-xs ml-2" x-text="n.fecha"></span>
+                    <span class="text-gray-400 text-xs ml-2" x-text="n.fecha + (n.hora ? ' ' + n.hora : '')"></span>
                     <span x-show="n.entregado_por" class="text-gray-500 text-xs ml-1" x-text="'· ' + n.entregado_por"></span>
                   </div>
                   <span class="flex gap-2 shrink-0">
@@ -237,7 +237,7 @@
                 <div class="flex justify-between items-start">
                   <div>
                     <span class="font-semibold text-green-700" x-text="n.folio"></span>
-                    <span class="text-gray-400 text-xs ml-2" x-text="n.fecha"></span>
+                    <span class="text-gray-400 text-xs ml-2" x-text="n.fecha + (n.hora ? ' ' + n.hora : '')"></span>
                     <span x-show="n.recibido_por" class="text-gray-500 text-xs ml-1" x-text="'· Recibió: ' + n.recibido_por"></span>
                   </div>
                   <span class="flex gap-2 shrink-0">
@@ -463,9 +463,15 @@
               <option value="devolucion">Devolución de material</option>
             </select>
           </div>
-          <div>
-            <label class="label">Fecha</label>
-            <input type="date" class="input" x-model="modalNota.fecha">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="label">Fecha</label>
+              <input type="date" class="input" x-model="modalNota.fecha">
+            </div>
+            <div>
+              <label class="label">Hora</label>
+              <input type="time" class="input" x-model="modalNota.hora">
+            </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
@@ -515,6 +521,28 @@
               <span x-show="modalNota.guardando">Guardando...</span>
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Nota creada: imprimir directo, sin doble proceso -->
+    <div x-show="notaRecienCreada" x-cloak class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div @click.outside="notaRecienCreada = null" class="bg-white rounded-xl shadow-lg w-full max-w-sm p-5 text-center">
+        <div class="text-3xl mb-2">✅</div>
+        <h3 class="font-semibold text-gray-800 mb-1">Nota <span x-text="notaRecienCreada ? notaRecienCreada.folio : ''"></span> guardada</h3>
+        <p class="text-xs text-gray-400 mb-4">Elige cómo imprimirla</p>
+        <div class="space-y-2">
+          <a :href="'/api/notas-remision/' + (notaRecienCreada ? notaRecienCreada.id : '') + '/pdf-papel'" target="_blank"
+             @click="notaRecienCreada = null"
+             class="block w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 rounded-lg transition">
+            📋 Imprimir en papel preimpreso
+          </a>
+          <a :href="'/api/notas-remision/' + (notaRecienCreada ? notaRecienCreada.id : '') + '/pdf'" target="_blank"
+             @click="notaRecienCreada = null"
+             class="block w-full bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold py-3 rounded-lg transition">
+            ⬇ PDF normal
+          </a>
+          <button @click="notaRecienCreada = null" class="w-full text-gray-400 hover:text-gray-600 text-sm py-1">Cerrar</button>
         </div>
       </div>
     </div>
@@ -868,6 +896,7 @@ function contratoDetalle(id) {
     },
 
     notas: [],
+    notaRecienCreada: null,
     pagosData: { total_pagado: 0, saldo_pendiente: 0, estado_pago: 'pendiente', pagos: [] },
     metodosPago: [],
     modalPago: {
@@ -879,6 +908,7 @@ function contratoDetalle(id) {
       abierto: false,
       tipo: 'entrega',
       fecha: '',
+      hora: '',
       entregado_por: '',
       recibido_por: '',
       observaciones: '',
@@ -914,6 +944,10 @@ function contratoDetalle(id) {
 
     async cargarPagos() {
       this.pagosData = await fetch('/api/contratos/' + id + '/pagos').then(r => r.json());
+    },
+
+    mostrarImpresionNota(notaId, folio) {
+      this.notaRecienCreada = { id: notaId, folio: folio || '' };
     },
 
     abrirModalPago() {
@@ -993,11 +1027,14 @@ function contratoDetalle(id) {
     },
 
     _abrirNotaConTipo(tipo) {
-      const hoy = new Date().toISOString().slice(0, 10);
+      const ahora = new Date();
+      const hoy = ahora.toISOString().slice(0, 10);
+      const horaActual = String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0');
       this.modalNota = {
         abierto: true,
         tipo,
         fecha: hoy,
+        hora: horaActual,
         entregado_por: '',
         recibido_por: '',
         observaciones: '',
@@ -1022,6 +1059,7 @@ function contratoDetalle(id) {
             contrato_id: id,
             tipo: this.modalNota.tipo,
             fecha: this.modalNota.fecha,
+            hora: this.modalNota.hora || null,
             entregado_por: this.modalNota.entregado_por,
             recibido_por: this.modalNota.recibido_por,
             observaciones: this.modalNota.observaciones,
@@ -1032,7 +1070,7 @@ function contratoDetalle(id) {
         if (!res.ok) throw new Error(data.detail || 'Error al guardar la nota');
         this.modalNota.abierto = false;
         await this.cargarNotas();
-        window.open('/api/notas-remision/' + data.id + '/pdf', '_blank');
+        this.mostrarImpresionNota(data.id, data.folio);
       } catch (e) {
         this.modalNota.error = e.message;
       } finally {
@@ -1135,7 +1173,7 @@ function contratoDetalle(id) {
         this.c = await fetch('/api/contratos/' + id).then(r => r.json());
         await this.cargarNotas();
         await this.cargarPagos();
-        window.open('/api/notas-remision/' + data.id + '/pdf', '_blank');
+        this.mostrarImpresionNota(data.id, data.folio);
       } catch(e) {
         this.modalDevolucion.error = e.message;
       } finally {
@@ -1189,7 +1227,7 @@ function contratoDetalle(id) {
         this.c = await fetch('/api/contratos/' + id).then(r => r.json());
         await this.cargarNotas();
         await this.cargarPagos();
-        window.open('/api/notas-remision/' + data.nota_id + '/pdf', '_blank');
+        this.mostrarImpresionNota(data.nota_id, data.nota_folio);
       } catch(e) {
         this.modalAgregarMaterial.error = e.message;
       } finally {

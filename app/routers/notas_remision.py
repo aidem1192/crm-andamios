@@ -45,6 +45,7 @@ def listar_notas(contrato_id: Optional[int] = None, db: Session = Depends(get_db
         "contrato_folio": n.contrato.folio if n.contrato else "",
         "tipo": n.tipo,
         "fecha": str(n.fecha),
+        "hora": n.hora,
         "entregado_por": n.entregado_por,
         "recibido_por": n.recibido_por,
         "lineas": [{
@@ -68,6 +69,7 @@ def obtener_nota(nota_id: int, db: Session = Depends(get_db)):
         "contrato_folio": n.contrato.folio if n.contrato else "",
         "tipo": n.tipo,
         "fecha": str(n.fecha),
+        "hora": n.hora,
         "lugar_obra": n.lugar_obra,
         "entregado_por": n.entregado_por,
         "recibido_por": n.recibido_por,

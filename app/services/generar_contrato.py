@@ -297,10 +297,12 @@ def generar_contrato(contrato_data: dict) -> Path:
     # -----------------------------------------------------------------------
     # TABLA 12 y 13 — Recuadro de firma "REPRESENTANTE LEGAL" (duplicado dos
     # veces en el documento). Fila 1, celda 1: nombre del cliente que firma.
-    # Antes quedaba fijo en el nombre de ejemplo de la plantilla original.
+    # Es un merge field real de Word (igual que Tablas 6/14/17) — usar
+    # _set_celda_con_merge, NO _run_valor, o Word muestra el código crudo
+    # "MERGEFIELD..." en vez del nombre, invalidando el contrato.
     # -----------------------------------------------------------------------
-    _run_valor(t[12].rows[1].cells[1], 3, contrato_data["cliente_nombre"].upper())
-    _run_valor(t[13].rows[1].cells[1], 3, contrato_data["cliente_nombre"].upper())
+    _set_celda_con_merge(t[12].rows[1].cells[1], contrato_data["cliente_nombre"].upper())
+    _set_celda_con_merge(t[13].rows[1].cells[1], contrato_data["cliente_nombre"].upper())
 
     _run_valor(t[15].rows[0].cells[1], 1, contrato_data["cliente_nombre"].upper())
     _consolidar_runs(t[15].rows[1].cells[1], contrato_data.get("cliente_telefono", ""))
