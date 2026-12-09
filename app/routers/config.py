@@ -355,3 +355,35 @@ def lista_backups(request: Request):
         ],
         "total": len(archivos),
     }
+
+
+@router.get("/api/config/backup/exportar-completo")
+def exportar_backup_completo(request: Request, db: Session = Depends(get_db)):
+    """Exporta un volcado JSON de todas las tablas de la base de datos (Postgres o SQLite).
+
+    Protegido con token (no sesión de usuario) para que un proceso externo programado
+    pueda bajarlo sin iniciar sesión en el CRM.
+    """
+    import os
+    token = request.headers.get("X-Backup-Token") or request.query_params.get("token")
+    esperado = os.environ.get("BACKUP_TOKEN")
+    if not esperado or token != esperado:
+        raise HTTPException(status_code=403, detail="No autorizado")
+
+    import json
+    from fastapi.responses import Response
+    from sqlalchemy import inspect, text as sql_text
+
+    inspector = inspect(db.get_bind())
+    data = {}
+    for table_name in inspector.get_table_names():
+        rows = db.execute(sql_text(f'SELECT * FROM "{table_name}"')).mappings().all()
+        data[table_name] = [dict(r) for r in rows]
+
+    contenido = json.dumps(data, default=str, ensure_ascii=False)
+    nombre = f"respaldo_crm_{datetime.now().strftime('%Y-%m-%d_%H-%M')}.json"
+    return Response(
+        content=contenido,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
