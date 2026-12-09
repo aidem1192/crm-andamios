@@ -10,3 +10,4 @@ if m:
 else:
     print("id=81 no encontrado")
 db.close()
+# trigger rebuild con startCommand temporal
