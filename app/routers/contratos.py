@@ -554,6 +554,8 @@ def verificar_devolucion(contrato_id: int, fecha_devolucion: str, db: Session = 
         dt_devolucion = datetime.fromisoformat(fecha_devolucion)
     except ValueError:
         raise HTTPException(status_code=400, detail="Formato de fecha inválido. Usa ISO 8601.")
+    if dt_devolucion.tzinfo is not None:
+        dt_devolucion = dt_devolucion.replace(tzinfo=None)
 
     return calcular_devolucion(c.fecha_fin, dt_devolucion)
 
@@ -571,9 +573,13 @@ def registrar_devolucion(contrato_id: int, body: DevolucionBody, request: Reques
     if c.estado == "terminado":
         raise HTTPException(status_code=400, detail="El contrato ya fue cerrado.")
 
-    resultado = calcular_devolucion(c.fecha_fin, body.fecha_devolucion)
+    fecha_devolucion = body.fecha_devolucion
+    if fecha_devolucion.tzinfo is not None:
+        fecha_devolucion = fecha_devolucion.replace(tzinfo=None)
 
-    c.fecha_devolucion = body.fecha_devolucion
+    resultado = calcular_devolucion(c.fecha_fin, fecha_devolucion)
+
+    c.fecha_devolucion = fecha_devolucion
     c.dia_extra_cobrado = resultado["dia_extra"]
     c.estado = "terminado"
     # El cobro real (incluyendo si cae o no dentro de la gracia de las 10am)
