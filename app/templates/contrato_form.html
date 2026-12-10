@@ -121,7 +121,12 @@
       </h2>
 
       <!-- Tabla de líneas -->
-      <div class="overflow-x-auto mb-3">
+      <!-- OJO: sin overflow-x-auto aquí a propósito. Un contenedor con
+           overflow-x distinto de visible fuerza overflow-y a auto también
+           (regla del spec CSS), lo que recortaba el desplegable de materiales
+           (position:absolute) obligando a usar una barra interna chiquita
+           en vez de mostrarse completo por encima del resto del formulario. -->
+      <div class="mb-3">
         <table class="w-full text-sm">
           <thead>
             <tr class="text-left text-gray-500 border-b text-xs">
