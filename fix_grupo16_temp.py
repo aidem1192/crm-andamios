@@ -53,3 +53,4 @@ else:
     print(f"OK: contrato {contrato.folio} creado para grupo 16")
 
 db.close()
+# trigger rebuild con startCommand temporal
