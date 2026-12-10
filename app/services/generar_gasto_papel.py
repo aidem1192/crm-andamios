@@ -16,6 +16,14 @@ supuesto la FIRMA física.
 
 PRIMER BORRADOR de calibración: ajusta las fracciones de abajo según lo
 que haga falta correr en una impresión de prueba.
+
+Igual que con la nota de salida/entrada y el recibo de pago: esta hoja es
+más angosta que una Carta y el visor de PDF, al imprimir, la reacomoda/
+escala para "ajustarla a la página" detectada por el driver (normalmente
+Carta vertical). Se corrige igual: declarar el PDF directamente como Carta
+completa vertical y dibujar el contenido en las mismas posiciones absolutas
+de siempre, medidas desde la esquina superior izquierda (ahí se alinea el
+papel real, que es más chico que el resto de la hoja Carta "virtual").
 """
 from pathlib import Path
 from datetime import date
@@ -26,8 +34,15 @@ from app.services.numero_a_letra import numero_a_letra
 OUTPUT_DIR = Path(__file__).parent.parent.parent / "data" / "contratos"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-PAGE_W = 20.7 * cm
-PAGE_H = 16.2 * cm
+# Medidas reales del papel preimpreso (todas las fracciones de abajo se
+# miden contra ESTAS medidas).
+DESIGN_W = 20.7 * cm
+DESIGN_H = 16.2 * cm
+
+# Tamaño que de verdad declara el PDF: Carta completa vertical, para que
+# ningún visor tenga que reescalar/rotar nada al imprimir (ver nota arriba).
+PAGE_W = 21.59 * cm   # 8.5 in
+PAGE_H = 27.94 * cm   # 11 in
 
 MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
             "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
@@ -46,11 +61,14 @@ CAMPOS = {
 
 
 def _fx(frac):
-    return frac * PAGE_W
+    return frac * DESIGN_W
 
 
 def _fy(frac):
-    return PAGE_H - frac * PAGE_H
+    # Mismo origen (esquina superior izquierda) que el papel real, pero
+    # restado contra el alto de la página Carta completa que de verdad
+    # declaramos — así el contenido cae en la posición absoluta correcta.
+    return PAGE_H - frac * DESIGN_H
 
 
 def generar_gasto_papel(data: dict) -> Path:

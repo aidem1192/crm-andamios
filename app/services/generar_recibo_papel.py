@@ -2,10 +2,17 @@
 preimpreso y foliado (ej. N° 11834), apaisado 21.6 x 9.1 cm (medida real
 proporcionada por el usuario).
 
-PRIMER BORRADOR de calibración: las coordenadas se estimaron visualmente a
-partir de una foto del formato físico. Imprime la prueba sobre una hoja real
-(o superpuesta a una foto del papel) y ajusta las fracciones de abajo según
-lo que haga falta correr.
+Igual que con la nota de salida/entrada: un PDF de tamaño no estándar (aquí,
+apaisado y más angosto que una hoja Carta) hace que el visor de PDF, al
+imprimir, lo reacomode/rote/escale para "ajustarlo a la página" detectada
+por el driver de impresión (normalmente Carta vertical) — confirmado con una
+prueba de impresión real donde el recibo salió rotado 90° y corrido hacia
+abajo. Se corrige igual: declarar el PDF directamente como Carta completa
+VERTICAL (mismo ancho que el recibo real, 21.6cm ≈ 21.59cm de una Carta) y
+dibujar el contenido en las mismas posiciones absolutas de siempre, medidas
+desde la esquina superior izquierda — ahí es donde se alimenta el papel
+real, que simplemente es más corto (9.1cm) que el resto de la hoja Carta
+"virtual".
 """
 from pathlib import Path
 from datetime import date
@@ -16,8 +23,15 @@ from app.services.numero_a_letra import numero_a_letra
 OUTPUT_DIR = Path(__file__).parent.parent.parent / "data" / "contratos"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-PAGE_W = 21.6 * cm
-PAGE_H = 9.1 * cm
+# Medidas reales del papel preimpreso (todas las fracciones de abajo se
+# miden contra ESTAS medidas).
+DESIGN_W = 21.6 * cm
+DESIGN_H = 9.1 * cm
+
+# Tamaño que de verdad declara el PDF: Carta completa vertical, para que
+# ningún visor tenga que reescalar/rotar nada al imprimir (ver nota arriba).
+PAGE_W = 21.59 * cm   # 8.5 in
+PAGE_H = 27.94 * cm   # 11 in
 
 MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
             "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
@@ -41,11 +55,14 @@ CAMPOS = {
 
 
 def _fx(frac):
-    return frac * PAGE_W
+    return frac * DESIGN_W
 
 
 def _fy(frac):
-    return PAGE_H - frac * PAGE_H
+    # Mismo origen (esquina superior izquierda) que el papel real, pero
+    # restado contra el alto de la página Carta completa que de verdad
+    # declaramos — así el contenido cae en la posición absoluta correcta.
+    return PAGE_H - frac * DESIGN_H
 
 
 def generar_recibo_papel(data: dict) -> Path:
