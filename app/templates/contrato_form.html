@@ -282,7 +282,7 @@
                   :class="form.con_factura ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'"
                   class="px-3 py-1.5 rounded-lg text-sm font-medium transition">🧾 Con factura</button>
         </div>
-        <span class="text-xs text-gray-400">El IVA (16%) siempre se agrega; esto solo es para tus reportes de facturación.</span>
+        <span class="text-xs text-gray-400">El precio es neto, igual con o sin factura; el IVA ya va incluido (no se cobra aparte), solo se desglosa para tus reportes.</span>
       </div>
 
       <!-- Descuento -->
@@ -477,8 +477,10 @@ function contratoForm() {
       const total_diario = lineas.reduce((s, l) => s + l.cantidad * l.precio_unitario, 0);
       const descuento = total_diario * (this.form.descuento_pct / 100);
       const total_con_descuento = total_diario - descuento;
-      const iva = total_con_descuento * 0.16;
-      const total_con_iva = total_con_descuento + iva;
+      // El precio ya incluye IVA (neto, con o sin factura); "iva" es solo el
+      // desglose informativo de cuanto de ese total corresponde a IVA.
+      const total_con_iva = total_con_descuento;
+      const iva = total_con_iva - (total_con_iva / 1.16);
       this.totales = { total_diario, total_con_descuento, iva, total_con_iva, importe_letra: '' };
       // Get importe en letra del servidor
       if (lineas.length > 0) {

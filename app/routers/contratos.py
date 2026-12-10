@@ -51,12 +51,14 @@ class ContratoCreate(BaseModel):
 
 
 def _calcular_totales(lineas_data: list, descuento_pct: float):
-    """Todo contrato lleva IVA; lo que varía es si va con factura o a cliente mostrador."""
+    """El precio de catálogo es neto (ya incluye IVA): se cobra igual con o sin
+    factura, el IVA ya no se suma aparte. 'iva' es solo el desglose informativo
+    de cuánto de ese total neto corresponde a IVA, para la facturación/reportes."""
     total_diario = sum(l["cantidad"] * l["precio_unitario"] for l in lineas_data)
     descuento_monto = total_diario * (descuento_pct / 100)
     total_con_descuento = total_diario - descuento_monto
-    iva = round(total_con_descuento * IVA_PCT, 2)
-    total_con_iva = round(total_con_descuento + iva, 2)
+    total_con_iva = round(total_con_descuento, 2)
+    iva = round(total_con_iva - (total_con_iva / (1 + IVA_PCT)), 2)
     return total_diario, total_con_descuento, iva, total_con_iva
 
 
