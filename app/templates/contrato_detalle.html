@@ -381,6 +381,17 @@
                     class="text-xs text-emerald-600 hover:underline font-medium mt-2">+ Agregar artículo</button>
           </div>
 
+          <div class="bg-gray-50 rounded-lg p-3 space-y-1" x-show="totalDiarioAgregarMaterial() > 0">
+            <div class="flex justify-between text-sm">
+              <span class="text-gray-600">Total diario</span>
+              <span class="font-semibold text-gray-800" x-text="'$' + totalDiarioAgregarMaterial().toFixed(2)"></span>
+            </div>
+            <div class="flex justify-between text-sm" x-show="diasRestantesAgregarMaterial() > 0">
+              <span class="text-gray-600" x-text="'Total por días restantes (' + diasRestantesAgregarMaterial() + ' día' + (diasRestantesAgregarMaterial() == 1 ? '' : 's') + ')'"></span>
+              <span class="font-bold text-emerald-700" x-text="'$' + (totalDiarioAgregarMaterial() * diasRestantesAgregarMaterial()).toFixed(2)"></span>
+            </div>
+          </div>
+
           <div x-show="modalAgregarMaterial.error" class="text-red-600 text-xs" x-text="modalAgregarMaterial.error"></div>
 
           <div class="flex justify-end gap-2 pt-2">
@@ -1193,6 +1204,23 @@ function contratoDetalle(id) {
     onMaterialAgregarCambio(linea) {
       const m = this.materiales.find(x => x.id === linea.material_id);
       if (m) linea.precio_unitario = m.precio_renta_dia;
+    },
+
+    totalDiarioAgregarMaterial() {
+      return (this.modalAgregarMaterial.lineas || [])
+        .filter(l => l.material_id && l.cantidad > 0)
+        .reduce((s, l) => s + l.cantidad * (l.precio_unitario || 0), 0);
+    },
+
+    diasRestantesAgregarMaterial() {
+      if (!this.modalAgregarMaterial.fecha || !this.c.fecha_fin) return 0;
+      const ini = new Date(this.modalAgregarMaterial.fecha);
+      if (this.modalAgregarMaterial.hora_salida && this.modalAgregarMaterial.hora_salida >= '17:00') {
+        ini.setDate(ini.getDate() + 1);
+      }
+      const fin = new Date(this.c.fecha_fin);
+      const diff = Math.floor((fin - ini) / 86400000) + 1;
+      return diff > 0 ? diff : 0;
     },
 
     async guardarAgregarMaterial() {
