@@ -234,11 +234,17 @@ def descargar_recibo_pago_papel(pago_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Pago no encontrado")
 
     c = p.contrato
+    # El concepto indica a cuántos días de renta equivale el pago (monto /
+    # tarifa diaria neta del contrato), que es como el usuario lee sus cobros.
     concepto = f"Pago contrato {c.folio}"
-    if c.lugar_obra:
-        concepto += f" - {c.lugar_obra}"
-    if p.metodo_pago and p.metodo_pago.nombre:
-        concepto += f" ({p.metodo_pago.nombre})"
+    if c.total_con_iva:
+        dias_pagados = p.monto / c.total_con_iva
+        if abs(dias_pagados - round(dias_pagados)) < 0.05:
+            dias_txt = str(round(dias_pagados))
+        else:
+            dias_txt = f"{dias_pagados:.1f}"
+        plural = "s" if round(dias_pagados, 1) != 1 else ""
+        concepto = f"Pago de {dias_txt} día{plural} de renta"
 
     data = {
         "folio": p.folio,
