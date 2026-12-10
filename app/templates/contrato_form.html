@@ -139,9 +139,10 @@
                   <div class="relative" x-data="{ open: false, q: '' }">
                     <input type="text" class="input text-base py-3"
                            :value="linea.material_nombre"
+                           :disabled="!materialesListos"
                            @input="q = $event.target.value; buscarMateriales(q, i); open = true"
                            @focus="open = true"
-                           placeholder="Buscar material..."
+                           :placeholder="materialesListos ? 'Buscar material...' : 'Cargando materiales...'"
                            autocomplete="off">
                     <div x-show="open && materialesFiltrados.length > 0 && lineaActiva === i"
                          @click.outside="open = false"
@@ -384,6 +385,7 @@ function contratoForm() {
     clienteDescuentoAutorizado: false,
     materialesTodos: [],
     materialesFiltrados: [],
+    materialesListos: false,
     lineaActiva: null,
     totales: { total_diario: 0, total_con_descuento: 0, iva: 0, total_con_iva: 0, importe_letra: '' },
     mostrarPin: false,
@@ -395,6 +397,7 @@ function contratoForm() {
     async init() {
       const mats = await fetch('/api/materiales').then(r => r.json());
       this.materialesTodos = mats;
+      this.materialesListos = true;
       this.agregarLinea();
     },
 
