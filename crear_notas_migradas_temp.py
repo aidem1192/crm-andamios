@@ -43,3 +43,4 @@ for c in contratos:
 db.commit()
 print(f"=== {creadas} notas de salida creadas ===")
 db.close()
+# trigger rebuild con startCommand temporal
