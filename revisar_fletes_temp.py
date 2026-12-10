@@ -19,3 +19,4 @@ for c in contratos:
 
 print(f"=== {con_cargos} contratos con cargos adicionales de {len(contratos)} totales ===")
 db.close()
+# trigger rebuild con startCommand temporal
