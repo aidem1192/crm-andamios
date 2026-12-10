@@ -1312,6 +1312,7 @@ function contratoDetalle(id) {
         if (!res.ok) throw new Error(data.detail || 'Error al guardar');
         this.modalCargoExtra.abierto = false;
         this.c = await fetch('/api/contratos/' + id).then(r => r.json());
+        await this.cargarPagos();
       } catch(e) {
         this.modalCargoExtra.error = e.message;
       } finally {

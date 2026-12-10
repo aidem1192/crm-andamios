@@ -24,12 +24,8 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 PAGE_W = 13.97 * cm   # 5.5 in
 PAGE_H = 21.59 * cm   # 8.5 in
 
-# La hoja física se alimenta apaisada en la bandeja, con el título quedando del
-# lado IZQUIERDO (girada 90° a la izquierda respecto a su lectura natural).
-# Por eso la página del PDF es landscape (PAGE_H x PAGE_W) y el contenido se
-# dibuja rotado: todas las coordenadas siguen calculándose en el espacio lógico
-# (frac * PAGE_W, frac * PAGE_H) de arriba, y la rotación se aplica una sola vez
-# al iniciar cada página (ver _nueva_pagina).
+# La hoja se alimenta vertical, en su orientación natural de lectura (título
+# arriba) — el PDF se genera en vertical (PAGE_W x PAGE_H), sin rotar nada.
 
 CIUDAD_DEFAULT = "CHIHUAHUA, CHIH."
 
@@ -68,13 +64,10 @@ def _fy(frac):
 
 
 def _nueva_pagina(c):
-    """Abre una página landscape y rota el sistema de coordenadas 90° de forma
-    que dibujar en el espacio lógico (0..PAGE_W, 0..PAGE_H) caiga correctamente
-    sobre la hoja física alimentada apaisada con el título a la izquierda."""
-    c.setPageSize((PAGE_H, PAGE_W))
+    """Abre una página vertical: el espacio lógico (0..PAGE_W, 0..PAGE_H) se
+    dibuja tal cual, sin rotación."""
+    c.setPageSize((PAGE_W, PAGE_H))
     c.saveState()
-    c.translate(PAGE_H, 0)
-    c.rotate(90)
 
 
 def _dibujar_pagina(c, contrato_folio, fecha, cliente, direccion, ciudad, obra, lineas_pagina):
@@ -126,7 +119,7 @@ def generar_nota_papel(data: dict) -> Path:
     if not lineas:
         lineas = [("", "")]
 
-    c = canvas.Canvas(str(output_path), pagesize=(PAGE_H, PAGE_W))
+    c = canvas.Canvas(str(output_path), pagesize=(PAGE_W, PAGE_H))
     por_pagina = 2 * N_FILAS
     for i in range(0, len(lineas), por_pagina):
         _nueva_pagina(c)

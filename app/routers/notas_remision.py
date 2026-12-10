@@ -195,6 +195,7 @@ def descargar_nota_pdf(nota_id: int, db: Session = Depends(get_db)):
         path=str(output_path),
         filename=f"NotaRemision_{n.folio}.pdf",
         media_type="application/pdf",
+        content_disposition_type="inline",
     )
 
 
@@ -228,4 +229,5 @@ def descargar_nota_pdf_papel(nota_id: int, db: Session = Depends(get_db)):
         path=str(output_path),
         filename=f"NotaPapel_{n.folio}.pdf",
         media_type="application/pdf",
+        content_disposition_type="inline",
     )
