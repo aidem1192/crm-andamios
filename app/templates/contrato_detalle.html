@@ -422,7 +422,15 @@
           <div>
             <label class="label">Monto ($) *</label>
             <input type="number" min="0.01" step="0.01" class="input" x-model.number="modalPago.monto"
+                   @input="sugerirConceptoPago()"
                    :placeholder="'Máx $' + Number(pagosData.saldo_pendiente || 0).toFixed(2)">
+          </div>
+          <div>
+            <label class="label">Concepto (para el recibo)</label>
+            <input type="text" class="input" x-model="modalPago.concepto"
+                   @input="modalPago.conceptoAuto = false"
+                   placeholder="Ej. Pago de 3 días de renta, abono, adelanto…">
+            <p class="text-xs text-gray-400 mt-1">Se sugiere solo; edítalo si es un abono parcial o un adelanto.</p>
           </div>
           <div>
             <label class="label">Método de pago *</label>
@@ -940,6 +948,7 @@ function contratoDetalle(id) {
     modalPago: {
       abierto: false, fecha: '', monto: 0, metodo_pago_id: '',
       requiere_referencia: false, referencia: '', pagado_por: '', notas: '',
+      concepto: '', conceptoAuto: true,
       error: '', guardando: false,
     },
     modalNota: {
@@ -999,15 +1008,29 @@ function contratoDetalle(id) {
         referencia: '',
         pagado_por: '',
         notas: '',
+        concepto: '',
+        conceptoAuto: true,
         error: '',
         guardando: false,
       };
+      this.sugerirConceptoPago();
     },
 
     onMetodoCambio() {
       const m = this.metodosPago.find(x => x.id === this.modalPago.metodo_pago_id);
       this.modalPago.requiere_referencia = m ? m.requiere_referencia : false;
       if (!this.modalPago.requiere_referencia) this.modalPago.referencia = '';
+    },
+
+    sugerirConceptoPago() {
+      if (!this.modalPago.conceptoAuto) return;
+      const monto = Number(this.modalPago.monto) || 0;
+      const tarifa = Number(this.c.total_con_iva) || 0;
+      if (monto <= 0 || tarifa <= 0) { this.modalPago.concepto = ''; return; }
+      const dias = monto / tarifa;
+      const diasTxt = Math.abs(dias - Math.round(dias)) < 0.05 ? String(Math.round(dias)) : dias.toFixed(1);
+      const plural = Math.round(dias * 10) / 10 !== 1 ? 's' : '';
+      this.modalPago.concepto = 'Pago de ' + diasTxt + ' día' + plural + ' de renta';
     },
 
     async guardarPago() {
@@ -1031,6 +1054,7 @@ function contratoDetalle(id) {
             referencia: this.modalPago.referencia || null,
             pagado_por: this.modalPago.pagado_por || null,
             notas: this.modalPago.notas || null,
+            concepto: this.modalPago.concepto || null,
           }),
         });
         const data = await res.json();

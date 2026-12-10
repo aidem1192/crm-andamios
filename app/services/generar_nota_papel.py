@@ -2,14 +2,23 @@
 directamente sobre el formato de papel preimpreso 'SALIDA DE MATERIAL POR ALQUILER' /
 'ENTRADA DE MATERIAL' de la empresa (media carta vertical, 5.5 x 8.5 in).
 
-Las coordenadas se calibraron a partir de una foto del formato físico real
-(pad foliado). Si al imprimir el texto no cae exactamente en los recuadros,
-ajustar las fracciones de abajo (todas son fracción del ancho/alto de página,
-medidas desde la esquina superior izquierda) y volver a generar.
+Las fracciones de abajo se midieron con análisis de píxeles sobre una prueba de
+impresión real y SÍ caen bien calibradas contra el papel físico (5.5x8.5in).
+El problema real era otro: un PDF de media carta, al imprimirse en un visor que
+ajusta "a la página" (p. ej. el visor de PDF de Chrome, que trae esa opción
+activada por default), se estira para llenar el tamaño de papel que detecta el
+driver de impresión — normalmente Carta completa (8.5x11in) — y entonces todo
+cae más abajo de lo debido, cada vez más mientras más abajo esté en la hoja
+(justo el patrón que se vio en la prueba: cliente/dirección/ciudad/obra y la
+primera línea de material cada vez más desfasados).
 
-Ambos tipos de nota (entrega/salida y devolución/entrada) usan el MISMO layout:
-el papel preimpreso solo cambia el título ya impreso en él; esta plantilla no
-imprime ningún título.
+La solución: declarar el PDF directamente como Carta completa (el tamaño que
+casi cualquier impresor/driver usa de default, así que YA NO hay nada que
+"ajustar a la página" — la escala queda en 1:1) y dibujar el contenido en las
+mismas posiciones absolutas (en cm) de siempre, medidas desde la esquina
+superior izquierda. El papel chico real, alimentado a mano, se coloca a partir
+de esa misma esquina, así que el contenido cae igual de bien — el resto de la
+hoja Carta "virtual" simplemente no tiene papel debajo y no se imprime nada ahí.
 """
 from pathlib import Path
 from datetime import date
@@ -19,13 +28,15 @@ from reportlab.lib.units import cm
 OUTPUT_DIR = Path(__file__).parent.parent.parent / "data" / "notas_remision"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# Medidas lógicas del formato, leído en su orientación natural (título arriba):
-# media carta vertical (recorte de carta 8.5 x 11 in a la mitad).
-PAGE_W = 13.97 * cm   # 5.5 in
-PAGE_H = 21.59 * cm   # 8.5 in
+# Medidas reales del papel preimpreso chico (orientación natural, título
+# arriba): todas las fracciones de este archivo se miden contra ESTAS medidas.
+DESIGN_W = 13.97 * cm   # 5.5 in
+DESIGN_H = 21.59 * cm   # 8.5 in
 
-# La hoja se alimenta vertical, en su orientación natural de lectura (título
-# arriba) — el PDF se genera en vertical (PAGE_W x PAGE_H), sin rotar nada.
+# Tamaño que de verdad declara el PDF: Carta completa, para que ningún visor
+# tenga que reescalar nada al imprimir (ver nota arriba).
+PAGE_W = 21.59 * cm   # 8.5 in
+PAGE_H = 27.94 * cm   # 11 in
 
 CIUDAD_DEFAULT = "CHIHUAHUA, CHIH."
 
@@ -56,16 +67,21 @@ FILA_H = (TABLA_Y1 - TABLA_Y0) / N_FILAS
 
 
 def _fx(frac):
-    return frac * PAGE_W
+    return frac * DESIGN_W
 
 
 def _fy(frac):
-    return PAGE_H - frac * PAGE_H
+    # Mismo origen (esquina superior izquierda) que el papel chico real, pero
+    # restado contra el alto de la página Carta completa que de verdad
+    # declaramos — así el contenido cae en la posición absoluta correcta.
+    return PAGE_H - frac * DESIGN_H
 
 
 def _nueva_pagina(c):
-    """Abre una página vertical: el espacio lógico (0..PAGE_W, 0..PAGE_H) se
-    dibuja tal cual, sin rotación."""
+    """Abre una página tamaño Carta completa; el papel chico real se alimenta
+    alineado a la esquina superior izquierda, así que el contenido (medido en
+    cm absolutos desde esa esquina) cae igual sin importar que el resto de la
+    hoja Carta "virtual" quede sin usar."""
     c.setPageSize((PAGE_W, PAGE_H))
     c.saveState()
 

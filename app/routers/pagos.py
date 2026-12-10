@@ -88,6 +88,7 @@ class PagoCreate(BaseModel):
     pagado_por: Optional[str] = None
     notas: Optional[str] = None
     tipo_gasto: Optional[str] = "renta"
+    concepto: Optional[str] = None
 
 
 def _siguiente_folio_pago(db: Session) -> str:
@@ -173,6 +174,7 @@ def registrar_pago(data: PagoCreate, request: Request, db: Session = Depends(get
         pagado_por=data.pagado_por,
         notas=data.notas,
         tipo_gasto=data.tipo_gasto or "renta",
+        concepto=(data.concepto or "").strip() or None,
     )
     db.add(pago)
     db.flush()
@@ -234,17 +236,20 @@ def descargar_recibo_pago_papel(pago_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Pago no encontrado")
 
     c = p.contrato
-    # El concepto indica a cuántos días de renta equivale el pago (monto /
-    # tarifa diaria neta del contrato), que es como el usuario lee sus cobros.
-    concepto = f"Pago contrato {c.folio}"
-    if c.total_con_iva:
-        dias_pagados = p.monto / c.total_con_iva
-        if abs(dias_pagados - round(dias_pagados)) < 0.05:
-            dias_txt = str(round(dias_pagados))
-        else:
-            dias_txt = f"{dias_pagados:.1f}"
-        plural = "s" if round(dias_pagados, 1) != 1 else ""
-        concepto = f"Pago de {dias_txt} día{plural} de renta"
+    # El concepto es editable al registrar el pago (a veces es un abono
+    # parcial o un adelanto que no corresponde a N días exactos). Si no lo
+    # escribieron, se sugiere "Pago de N días de renta" como respaldo.
+    concepto = p.concepto
+    if not concepto:
+        concepto = f"Pago contrato {c.folio}"
+        if c.total_con_iva:
+            dias_pagados = p.monto / c.total_con_iva
+            if abs(dias_pagados - round(dias_pagados)) < 0.05:
+                dias_txt = str(round(dias_pagados))
+            else:
+                dias_txt = f"{dias_pagados:.1f}"
+            plural = "s" if round(dias_pagados, 1) != 1 else ""
+            concepto = f"Pago de {dias_txt} día{plural} de renta"
 
     data = {
         "folio": p.folio,
