@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import date
 from app.database import get_db, Gasto
-from app.auth import require_admin, log_audit
+from app.auth import require_admin, log_audit, get_session_user
 
 router = APIRouter(prefix="/api/gastos", tags=["gastos"])
 
@@ -22,6 +22,9 @@ class GastoIn(BaseModel):
     metodo_pago: str = "efectivo"
     referencia: Optional[str] = None
     notas: Optional[str] = None
+    a_quien_se_le_pago: str
+    quien_recibe: Optional[str] = None
+    factura_no: Optional[str] = None
 
 
 @router.get("")
@@ -34,6 +37,9 @@ def listar(db: Session = Depends(get_db)):
 def crear(data: GastoIn, request: Request, db: Session = Depends(get_db)):
     if data.monto <= 0:
         raise HTTPException(400, "El monto debe ser mayor a cero")
+    if not data.a_quien_se_le_pago.strip():
+        raise HTTPException(400, "Falta indicar a quién se le pagó")
+    user = get_session_user(request)
     g = Gasto(
         fecha=data.fecha,
         concepto=data.concepto,
@@ -42,6 +48,10 @@ def crear(data: GastoIn, request: Request, db: Session = Depends(get_db)):
         metodo_pago=data.metodo_pago,
         referencia=data.referencia,
         notas=data.notas,
+        a_quien_se_le_pago=data.a_quien_se_le_pago.strip(),
+        quien_recibe=(data.quien_recibe or data.a_quien_se_le_pago).strip(),
+        factura_no=data.factura_no,
+        hecho_por=user["nombre"] if user else None,
     )
     db.add(g)
     db.flush()
@@ -73,5 +83,9 @@ def _dict(g: Gasto) -> dict:
         "metodo_pago": g.metodo_pago,
         "referencia": g.referencia or "",
         "notas": g.notas or "",
+        "a_quien_se_le_pago": g.a_quien_se_le_pago or "",
+        "quien_recibe": g.quien_recibe or "",
+        "factura_no": g.factura_no or "",
+        "hecho_por": g.hecho_por or "",
         "created_at": str(g.created_at),
     }

@@ -397,6 +397,11 @@ class Gasto(Base):
     metodo_pago = Column(String(50), default="efectivo")
     referencia = Column(String(200))
     notas = Column(Text)
+    # Datos para imprimir el Cheque Póliza preimpreso
+    a_quien_se_le_pago = Column(String(200))
+    quien_recibe = Column(String(200))
+    factura_no = Column(String(50))
+    hecho_por = Column(String(200))
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -604,6 +609,14 @@ def _migrar_columnas_nuevas():
                 conn.execute(text("ALTER TABLE gastos ADD COLUMN metodo_pago VARCHAR(50) DEFAULT 'efectivo'"))
             if "referencia" not in cols_g:
                 conn.execute(text("ALTER TABLE gastos ADD COLUMN referencia VARCHAR(200)"))
+            if "a_quien_se_le_pago" not in cols_g:
+                conn.execute(text("ALTER TABLE gastos ADD COLUMN a_quien_se_le_pago VARCHAR(200)"))
+            if "quien_recibe" not in cols_g:
+                conn.execute(text("ALTER TABLE gastos ADD COLUMN quien_recibe VARCHAR(200)"))
+            if "factura_no" not in cols_g:
+                conn.execute(text("ALTER TABLE gastos ADD COLUMN factura_no VARCHAR(50)"))
+            if "hecho_por" not in cols_g:
+                conn.execute(text("ALTER TABLE gastos ADD COLUMN hecho_por VARCHAR(200)"))
             conn.commit()
 
     if "pagos" in inspector.get_table_names():
