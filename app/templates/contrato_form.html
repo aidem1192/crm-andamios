@@ -146,11 +146,11 @@
                            autocomplete="off">
                     <div x-show="open && materialesFiltrados.length > 0 && lineaActiva === i"
                          @click.outside="open = false"
-                         class="absolute z-20 bg-white border border-gray-200 rounded-lg shadow-lg w-full mt-1 max-h-56 overflow-y-auto">
+                         class="absolute z-20 bg-white border border-gray-200 rounded-lg shadow-lg w-full mt-1 max-h-80 overflow-y-auto">
                       <template x-for="m in materialesFiltrados" :key="m.id">
-                        <div class="px-4 py-3 hover:bg-orange-50 cursor-pointer"
+                        <div class="px-5 py-4 hover:bg-orange-50 cursor-pointer"
                              @click="seleccionarMaterial(m, i); open = false">
-                          <div class="font-medium text-base" x-text="m.nombre"></div>
+                          <div class="font-semibold text-lg" x-text="m.nombre"></div>
                           <div class="text-base text-gray-500" x-text="'$' + m.precio_renta_dia + '/día'"></div>
                         </div>
                       </template>
