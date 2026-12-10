@@ -95,7 +95,9 @@
             <td class="py-3 pr-4 text-gray-400 text-xs" x-text="g.referencia || '—'"></td>
             <td class="py-3 pr-4 text-right font-semibold text-red-600"
                 x-text="'$' + Number(g.monto).toLocaleString('es-MX',{minimumFractionDigits:2})"></td>
-            <td class="py-3">
+            <td class="py-3 flex items-center gap-2 justify-end">
+              <a :href="'/api/gastos/' + g.id + '/gasto-papel'" target="_blank"
+                 class="text-orange-600 hover:underline text-xs font-medium whitespace-nowrap">📋 Cheque póliza</a>
               <button x-show="esAdmin" @click="confirmarEliminar(g)"
                       class="text-gray-300 hover:text-red-500 transition text-lg leading-none">🗑</button>
             </td>
@@ -227,6 +229,23 @@
     </div>
   </div>
 
+  <!-- Gasto registrado: imprimir Cheque Póliza -->
+  <div x-show="gastoRecienCreado" x-cloak class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+    <div @click.outside="gastoRecienCreado = null" class="bg-white rounded-xl shadow-lg w-full max-w-sm p-5 text-center">
+      <div class="text-3xl mb-2">✅</div>
+      <h3 class="font-semibold text-gray-800 mb-1">Gasto registrado</h3>
+      <p class="text-xs text-gray-400 mb-4">¿Imprimir el Cheque Póliza?</p>
+      <div class="space-y-2">
+        <a :href="'/api/gastos/' + (gastoRecienCreado ? gastoRecienCreado.id : '') + '/gasto-papel'" target="_blank"
+           @click="setTimeout(() => gastoRecienCreado = null, 300)"
+           class="block w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 rounded-lg transition">
+          📋 Imprimir Cheque Póliza
+        </a>
+        <button @click="gastoRecienCreado = null" class="w-full text-gray-400 hover:text-gray-600 text-sm py-1">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal eliminar -->
   <div x-show="modalEliminar.abierto" x-cloak
        class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4">
@@ -274,6 +293,7 @@ function gastosApp() {
       a_quien_se_le_pago:'', quien_recibe:'', mismoQuienRecibe:true, factura_no:'',
     },
     modalEliminar: { abierto:false, id:null, concepto:'' },
+    gastoRecienCreado: null,
 
     async init() {
       this.cargando = true;
@@ -350,6 +370,7 @@ function gastosApp() {
         const d = await r.json();
         if (!r.ok) { this.modal.error = d.detail||'Error al guardar.'; return; }
         this.modal.abierto = false;
+        this.gastoRecienCreado = { id: d.id };
         await this.init();
       } catch(e) {
         this.modal.error = 'Error de conexión.';

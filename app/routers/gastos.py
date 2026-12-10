@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
@@ -59,6 +60,33 @@ def crear(data: GastoIn, request: Request, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(g)
     return _dict(g)
+
+
+@router.get("/{gasto_id}/gasto-papel")
+def descargar_gasto_papel(gasto_id: int, db: Session = Depends(get_db)):
+    from app.services.generar_gasto_papel import generar_gasto_papel
+
+    g = db.query(Gasto).filter(Gasto.id == gasto_id).first()
+    if not g:
+        raise HTTPException(404, "Gasto no encontrado")
+
+    data = {
+        "gasto_id": g.id,
+        "fecha": g.fecha,
+        "monto": g.monto,
+        "concepto": g.concepto,
+        "a_quien_se_le_pago": g.a_quien_se_le_pago or "",
+        "quien_recibe": g.quien_recibe or g.a_quien_se_le_pago or "",
+        "factura_no": g.factura_no or "",
+        "hecho_por": g.hecho_por or "",
+    }
+    output_path = generar_gasto_papel(data)
+    return FileResponse(
+        path=str(output_path),
+        filename=f"ChequePoliza_Gasto{g.id}_papel.pdf",
+        media_type="application/pdf",
+        content_disposition_type="inline",
+    )
 
 
 @router.delete("/{gasto_id}")
