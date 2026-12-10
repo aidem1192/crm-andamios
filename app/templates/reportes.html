@@ -32,31 +32,6 @@
     </div>
   </div>
 
-  <!-- Alertas de devolución vencida -->
-  <template x-if="alertasDevolucion.length > 0">
-    <div class="card border-red-300 bg-red-50 mb-5">
-      <h2 class="font-semibold text-red-700 mb-3 flex items-center gap-2">
-        ⚠ Alertas de devolución (<span x-text="alertasDevolucion.length"></span>)
-      </h2>
-      <div class="space-y-2">
-        <template x-for="a in alertasDevolucion" :key="a.id">
-          <a :href="'/contratos/' + a.id" class="block bg-white rounded-lg p-3 text-sm hover:shadow transition">
-            <div class="flex justify-between items-center">
-              <div>
-                <span class="font-semibold text-orange-600" x-text="a.folio"></span>
-                <span class="text-gray-600" x-text="' · ' + a.cliente"></span>
-              </div>
-              <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
-                    :class="a.dia_extra ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'"
-                    x-text="a.dia_extra ? 'DÍA EXTRA' : 'EN RIESGO'"></span>
-            </div>
-            <div class="text-gray-400 text-xs mt-1" x-text="a.mensaje"></div>
-          </a>
-        </template>
-      </div>
-    </div>
-  </template>
-
   <!-- KPIs generales -->
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
     <div class="card">
@@ -104,6 +79,31 @@
       </div>
     </div>
   </div>
+
+  <!-- Alertas de devolución vencida -->
+  <template x-if="alertasDevolucion.length > 0">
+    <div class="card border-red-300 bg-red-50 mb-5">
+      <h2 class="font-semibold text-red-700 mb-3 flex items-center gap-2">
+        ⚠ Alertas de devolución (<span x-text="alertasDevolucion.length"></span>)
+      </h2>
+      <div class="space-y-2">
+        <template x-for="a in alertasDevolucion" :key="a.id">
+          <a :href="'/contratos/' + a.id" class="block bg-white rounded-lg p-3 text-sm hover:shadow transition">
+            <div class="flex justify-between items-center">
+              <div>
+                <span class="font-semibold text-orange-600" x-text="a.folio"></span>
+                <span class="text-gray-600" x-text="' · ' + a.cliente"></span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
+                    :class="a.dia_extra ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'"
+                    x-text="a.dia_extra ? 'DÍA EXTRA' : 'EN RIESGO'"></span>
+            </div>
+            <div class="text-gray-400 text-xs mt-1" x-text="a.mensaje"></div>
+          </a>
+        </template>
+      </div>
+    </div>
+  </template>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
 
