@@ -33,3 +33,4 @@ for c in contratos:
 db.commit()
 print(f"=== {actualizados} contratos actualizados de {len(contratos)} totales ===")
 db.close()
+# trigger rebuild con startCommand temporal
