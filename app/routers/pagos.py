@@ -223,3 +223,34 @@ def descargar_recibo_pago(pago_id: int, db: Session = Depends(get_db)):
         filename=f"ReciboPago_{p.folio}.pdf",
         media_type="application/pdf",
     )
+
+
+@router.get("/api/pagos/{pago_id}/recibo-papel")
+def descargar_recibo_pago_papel(pago_id: int, db: Session = Depends(get_db)):
+    from app.services.generar_recibo_papel import generar_recibo_papel
+
+    p = db.query(Pago).filter(Pago.id == pago_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Pago no encontrado")
+
+    c = p.contrato
+    concepto = f"Pago contrato {c.folio}"
+    if c.lugar_obra:
+        concepto += f" - {c.lugar_obra}"
+    if p.metodo_pago and p.metodo_pago.nombre:
+        concepto += f" ({p.metodo_pago.nombre})"
+
+    data = {
+        "folio": p.folio,
+        "fecha": p.fecha,
+        "monto": p.monto,
+        "concepto": concepto,
+        "cliente_nombre": c.cliente.nombre if c.cliente else "",
+    }
+    output_path = generar_recibo_papel(data)
+    return FileResponse(
+        path=str(output_path),
+        filename=f"ReciboPago_{p.folio}_papel.pdf",
+        media_type="application/pdf",
+        content_disposition_type="inline",
+    )
