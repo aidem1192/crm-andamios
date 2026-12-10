@@ -64,7 +64,7 @@
       </div>
 
       <!-- Cliente seleccionado o nuevo -->
-      <div x-show="!clienteNuevo" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label class="label">Nombre completo *</label>
           <input type="text" class="input" x-model="form.cliente_nombre" required placeholder="Nombre completo">
@@ -325,6 +325,10 @@
         <div class="flex justify-between border-t pt-2 text-base">
           <span class="font-bold text-gray-800">Total diario c/IVA</span>
           <span class="font-bold text-orange-600 text-lg" x-text="'$' + totales.total_con_iva.toFixed(2)"></span>
+        </div>
+        <div class="flex justify-between border-t pt-2 text-base" x-show="form.dias > 0">
+          <span class="font-bold text-gray-800" x-text="'Total del contrato (' + form.dias + ' día' + (form.dias == 1 ? '' : 's') + ')'"></span>
+          <span class="font-bold text-green-700 text-lg" x-text="'$' + (totales.total_con_iva * (form.dias || 0)).toFixed(2)"></span>
         </div>
         <div class="text-xs text-gray-500 italic" x-text="'Son: ' + totales.importe_letra"></div>
       </div>
