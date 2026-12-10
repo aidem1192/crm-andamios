@@ -317,3 +317,4 @@ def page_configuracion(request: Request):
     if redir:
         return redir
     return templates.TemplateResponse(request=request, name="configuracion.html", context=_ctx(request))
+# ping 1796923263
