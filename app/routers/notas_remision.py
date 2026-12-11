@@ -220,6 +220,7 @@ def descargar_nota_pdf_papel(nota_id: int, db: Session = Depends(get_db)):
         "contrato_folio": n.contrato.folio if n.contrato else "",
         "cliente_nombre": n.contrato.cliente.nombre if n.contrato and n.contrato.cliente else "",
         "direccion": n.contrato.cliente.domicilio if n.contrato and n.contrato.cliente else "",
+        "telefono": n.contrato.cliente.telefono if n.contrato and n.contrato.cliente else "",
         "lugar_obra": n.lugar_obra,
         "lineas": lineas_data,
     }

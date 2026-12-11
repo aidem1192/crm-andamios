@@ -51,6 +51,7 @@ DIRECCION_Y = 0.308
 CIUDAD_Y = 0.337
 OBRA_Y = 0.367
 CAMPO_X0 = 0.215  # inicio del área de llenado (después de la etiqueta)
+TELEFONO_X1 = 0.95  # teléfono del cliente, alineado a la derecha en el renglón de CLIENTE
 
 TABLA_X0 = 0.0795
 TABLA_X_MID = 0.4934
@@ -86,7 +87,7 @@ def _nueva_pagina(c):
     c.saveState()
 
 
-def _dibujar_pagina(c, contrato_folio, fecha, cliente, direccion, ciudad, obra, lineas_pagina):
+def _dibujar_pagina(c, contrato_folio, fecha, cliente, direccion, ciudad, obra, lineas_pagina, telefono=""):
     c.setFont("Helvetica-Bold", 10)
     c.drawCentredString(_fx(CONTRATO_NO_POS["x"]), _fy(CONTRATO_NO_POS["y"]), contrato_folio or "")
 
@@ -97,10 +98,33 @@ def _dibujar_pagina(c, contrato_folio, fecha, cliente, direccion, ciudad, obra, 
 
     c.setFont("Helvetica", 10)
     for y_frac, texto in [
-        (CLIENTE_Y, cliente), (DIRECCION_Y, direccion),
+        (DIRECCION_Y, direccion),
         (CIUDAD_Y, ciudad or CIUDAD_DEFAULT), (OBRA_Y, obra),
     ]:
         c.drawString(_fx(CAMPO_X0) + 6, _fy(y_frac) - 4, (texto or "")[:55])
+
+    # Cliente: el papel real no trae un renglón propio para el teléfono, así
+    # que se pone alineado a la derecha del renglón de CLIENTE (el dato más
+    # importante para quien entrega/recoge el material en la obra), recortando
+    # el nombre lo necesario para que nunca se encimen.
+    cliente_x0 = _fx(CAMPO_X0) + 6
+    cliente_y = _fy(CLIENTE_Y) - 4
+    if telefono:
+        tel_texto = f"Tel: {telefono}"
+        c.setFont("Helvetica-Bold", 10)
+        tel_ancho = c.stringWidth(tel_texto, "Helvetica-Bold", 10)
+        tel_x = _fx(TELEFONO_X1) - tel_ancho
+        c.drawString(tel_x, cliente_y, tel_texto)
+
+        c.setFont("Helvetica", 10)
+        max_ancho = tel_x - 10 - cliente_x0
+        nombre = cliente or ""
+        while nombre and c.stringWidth(nombre, "Helvetica", 10) > max_ancho:
+            nombre = nombre[:-1]
+        c.drawString(cliente_x0, cliente_y, nombre)
+    else:
+        c.setFont("Helvetica", 10)
+        c.drawString(cliente_x0, cliente_y, (cliente or "")[:55])
 
     c.setFont("Helvetica", 9)
     izq = lineas_pagina[:N_FILAS]
@@ -119,7 +143,7 @@ def generar_nota_papel(data: dict) -> Path:
     """
     data keys:
       folio, fecha (date), contrato_folio, cliente_nombre, direccion (opcional),
-      ciudad (opcional), lugar_obra,
+      ciudad (opcional), lugar_obra, telefono (opcional),
       lineas: [{material, cantidad}]
     Devuelve un PDF (una página por cada 18 renglones de material) listo para
     imprimir directo sobre el papel preimpreso, en bandeja manual, hoja por hoja.
@@ -147,6 +171,7 @@ def generar_nota_papel(data: dict) -> Path:
             direccion=data.get("direccion", ""),
             ciudad=data.get("ciudad", ""),
             obra=data.get("lugar_obra", ""),
+            telefono=data.get("telefono", ""),
             lineas_pagina=lineas[i:i + por_pagina],
         )
         c.restoreState()
