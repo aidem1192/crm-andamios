@@ -12,3 +12,4 @@ for n in notas:
 
 total = db.query(NotaRemision).count()
 print(f"\n=== total de notas en el sistema: {total} ===")
+# ping 1797005348
