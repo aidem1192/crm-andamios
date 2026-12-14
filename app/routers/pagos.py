@@ -89,6 +89,7 @@ class PagoCreate(BaseModel):
     notas: Optional[str] = None
     tipo_gasto: Optional[str] = "renta"
     concepto: Optional[str] = None
+    es_adelanto: bool = False  # True = el cliente paga días futuros por adelantado; no lo limita el saldo devengado a hoy
 
 
 def _siguiente_folio_pago(db: Session) -> str:
@@ -159,9 +160,15 @@ def registrar_pago(data: PagoCreate, request: Request, db: Session = Depends(get
                             detail=f"El método '{metodo.nombre}' requiere número de referencia")
 
     saldo_actual = calcular_saldo(c)["saldo_pendiente"]
-    if data.monto > saldo_actual + 0.01:
-        raise HTTPException(status_code=400,
-                            detail=f"El monto (${data.monto:.2f}) supera el saldo pendiente (${saldo_actual:.2f})")
+    if data.monto > saldo_actual + 0.01 and not data.es_adelanto:
+        # Muchos clientes pagan días futuros por adelantado (el saldo
+        # pendiente solo cuenta lo devengado a hoy) — se le pregunta al
+        # usuario en el frontend si es un adelanto antes de bloquearlo.
+        raise HTTPException(status_code=400, detail={
+            "code": "excede_saldo",
+            "message": f"El monto (${data.monto:.2f}) supera el saldo pendiente (${saldo_actual:.2f})",
+            "saldo_pendiente": saldo_actual,
+        })
 
     folio = _siguiente_folio_pago(db)
     pago = Pago(

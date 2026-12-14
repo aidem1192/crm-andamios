@@ -1033,7 +1033,7 @@ function contratoDetalle(id) {
       this.modalPago.concepto = 'Pago de ' + diasTxt + ' día' + plural + ' de renta';
     },
 
-    async guardarPago() {
+    async guardarPago(esAdelanto = false) {
       if (!this.modalPago.fecha || !this.modalPago.monto || !this.modalPago.metodo_pago_id) {
         this.modalPago.error = 'Fecha, monto y método de pago son requeridos.'; return;
       }
@@ -1055,10 +1055,23 @@ function contratoDetalle(id) {
             pagado_por: this.modalPago.pagado_por || null,
             notas: this.modalPago.notas || null,
             concepto: this.modalPago.concepto || null,
+            es_adelanto: esAdelanto,
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Error al registrar el pago');
+        if (!res.ok) {
+          if (data.detail && data.detail.code === 'excede_saldo') {
+            this.modalPago.guardando = false;
+            if (confirm('El monto supera el saldo pendiente de hoy (' +
+                '$' + Number(data.detail.saldo_pendiente).toFixed(2) + '). ' +
+                '¿Es un pago adelantado de días futuros? Se registrará como adelanto.')) {
+              return this.guardarPago(true);
+            }
+            this.modalPago.error = data.detail.message;
+            return;
+          }
+          throw new Error((data.detail && data.detail.message) || data.detail || 'Error al registrar el pago');
+        }
         this.modalPago.abierto = false;
         await this.cargarPagos();
         // Actualizar badge de estado en el contrato
