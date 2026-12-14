@@ -6,13 +6,13 @@ from typing import Optional, List
 from datetime import date, datetime
 from app.database import (
     get_db, Contrato, LineaContrato, Cliente, Material, Usuario, CargoExtra,
-    NotaRemision, LineaNotaRemision,
+    NotaRemision, LineaNotaRemision, SolicitudCancelacion,
 )
 from app.services.numero_a_letra import numero_a_letra
 from app.services.devolucion import calcular_devolucion, fecha_inicio_efectiva
 from app.services.saldo import calcular_saldo
 from app.services import excel_io
-from app.auth import verify_password, log_audit, require_admin
+from app.auth import verify_password, log_audit, require_admin, get_session_user
 import os
 
 router = APIRouter(prefix="/api/contratos", tags=["contratos"])
@@ -204,6 +204,30 @@ async def importar_contratos_excel(request: Request, archivo: UploadFile = File(
               f"Importación Excel: {creados} contratos activos creados")
     db.commit()
     return {"creados": creados, "total_grupos": len(orden_grupos), "errores": errores}
+
+
+@router.get("/solicitudes-cancelacion")
+def listar_solicitudes_cancelacion(estado: Optional[str] = None, db: Session = Depends(get_db)):
+    # Debe ir ANTES de GET /{contrato_id} en el archivo: FastAPI resuelve
+    # rutas en orden de registro, y "/{contrato_id}" (con 1 solo segmento,
+    # igual que esta) la capturaría primero si quedara después.
+    q = db.query(SolicitudCancelacion)
+    if estado:
+        q = q.filter(SolicitudCancelacion.estado == estado)
+    solicitudes = q.order_by(SolicitudCancelacion.fecha_solicitud.desc()).limit(100).all()
+    return [{
+        "id": s.id,
+        "contrato_id": s.contrato_id,
+        "contrato_folio": s.contrato.folio if s.contrato else "",
+        "cliente_nombre": s.contrato.cliente.nombre if s.contrato and s.contrato.cliente else "",
+        "motivo": s.motivo or "",
+        "solicitado_por": s.solicitado_por or "",
+        "estado": s.estado,
+        "fecha_solicitud": s.fecha_solicitud.isoformat() if s.fecha_solicitud else None,
+        "resuelto_por": s.resuelto_por or "",
+        "fecha_resolucion": s.fecha_resolucion.isoformat() if s.fecha_resolucion else None,
+        "motivo_rechazo": s.motivo_rechazo or "",
+    } for s in solicitudes]
 
 
 @router.get("/{contrato_id}")
@@ -518,6 +542,97 @@ def cancelar_contrato(contrato_id: int, body: CancelarContratoBody, request: Req
     db.refresh(c)
 
     return {"id": c.id, "folio": c.folio, "estado": c.estado, "motivo_cancelacion": c.motivo_cancelacion}
+
+
+class SolicitarCancelacionBody(BaseModel):
+    motivo: Optional[str] = None
+
+
+@router.post("/{contrato_id}/solicitar-cancelacion", status_code=201)
+def solicitar_cancelacion_contrato(contrato_id: int, body: SolicitarCancelacionBody, request: Request,
+                                   db: Session = Depends(get_db)):
+    """Pide cancelar un contrato sin la clave de administrador: queda pendiente
+    hasta que un admin la apruebe o rechace desde el aviso del CRM."""
+    c = db.query(Contrato).filter(Contrato.id == contrato_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Contrato no encontrado")
+    if c.estado == "cancelado":
+        raise HTTPException(status_code=400, detail="El contrato ya está cancelado.")
+    if c.estado == "terminado":
+        raise HTTPException(status_code=400, detail="No se puede cancelar un contrato ya terminado.")
+
+    ya_pendiente = db.query(SolicitudCancelacion).filter(
+        SolicitudCancelacion.contrato_id == contrato_id,
+        SolicitudCancelacion.estado == "pendiente",
+    ).first()
+    if ya_pendiente:
+        raise HTTPException(status_code=400, detail="Ya hay una solicitud de cancelación pendiente para este contrato.")
+
+    user = get_session_user(request)
+    solicitud = SolicitudCancelacion(
+        contrato_id=contrato_id,
+        motivo=body.motivo,
+        solicitado_por=user["nombre"] if user else None,
+    )
+    db.add(solicitud)
+    log_audit(db, request, "solicitar_cancelacion_contrato", entidad="contrato", entidad_id=c.id,
+              descripcion=f"Solicitó cancelar el contrato {c.folio}. Motivo: {body.motivo or '(sin motivo)'}")
+    db.commit()
+    db.refresh(solicitud)
+    return {"id": solicitud.id, "estado": solicitud.estado}
+
+
+@router.post("/solicitudes-cancelacion/{solicitud_id}/aprobar")
+def aprobar_solicitud_cancelacion(solicitud_id: int, request: Request,
+                                  db: Session = Depends(get_db), _=Depends(require_admin)):
+    s = db.query(SolicitudCancelacion).filter(SolicitudCancelacion.id == solicitud_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    if s.estado != "pendiente":
+        raise HTTPException(status_code=400, detail="Esta solicitud ya fue resuelta.")
+
+    c = s.contrato
+    if not c:
+        raise HTTPException(status_code=404, detail="Contrato no encontrado")
+    if c.estado == "cancelado":
+        raise HTTPException(status_code=400, detail="El contrato ya está cancelado.")
+    if c.estado == "terminado":
+        raise HTTPException(status_code=400, detail="No se puede cancelar un contrato ya terminado.")
+
+    user = get_session_user(request)
+    c.estado = "cancelado"
+    c.motivo_cancelacion = s.motivo
+    s.estado = "aprobada"
+    s.resuelto_por = user["nombre"] if user else None
+    s.fecha_resolucion = datetime.utcnow()
+    log_audit(db, request, "aprobar_cancelacion_contrato", entidad="contrato", entidad_id=c.id,
+              descripcion=f"Aprobó la solicitud de cancelación del contrato {c.folio}")
+    db.commit()
+    return {"id": s.id, "estado": s.estado, "contrato_estado": c.estado}
+
+
+class RechazarSolicitudBody(BaseModel):
+    motivo_rechazo: Optional[str] = None
+
+
+@router.post("/solicitudes-cancelacion/{solicitud_id}/rechazar")
+def rechazar_solicitud_cancelacion(solicitud_id: int, body: RechazarSolicitudBody, request: Request,
+                                   db: Session = Depends(get_db), _=Depends(require_admin)):
+    s = db.query(SolicitudCancelacion).filter(SolicitudCancelacion.id == solicitud_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+    if s.estado != "pendiente":
+        raise HTTPException(status_code=400, detail="Esta solicitud ya fue resuelta.")
+
+    user = get_session_user(request)
+    s.estado = "rechazada"
+    s.resuelto_por = user["nombre"] if user else None
+    s.fecha_resolucion = datetime.utcnow()
+    s.motivo_rechazo = body.motivo_rechazo
+    log_audit(db, request, "rechazar_cancelacion_contrato", entidad="contrato", entidad_id=s.contrato_id,
+              descripcion=f"Rechazó la solicitud de cancelación del contrato {s.contrato.folio if s.contrato else ''}")
+    db.commit()
+    return {"id": s.id, "estado": s.estado}
 
 
 @router.post("/calcular-totales")

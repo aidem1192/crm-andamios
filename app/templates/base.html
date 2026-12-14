@@ -70,6 +70,71 @@
 
 <body class="bg-gray-100 min-h-screen" x-data="{ sidebarOpen: false }">
 
+<!-- ═══ AVISO DE SOLICITUDES DE CANCELACIÓN (solo admins) ═════════════════════ -->
+<div x-data="solicitudesCancelacionWidget()" x-init="init()" x-show="esAdmin" x-cloak
+     class="fixed top-3 right-3 z-50">
+  <button @click="abierto = !abierto"
+          class="relative bg-white shadow-lg rounded-full w-11 h-11 flex items-center justify-center border border-gray-200 hover:bg-gray-50 transition">
+    <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+    </svg>
+    <span x-show="pendientes.length > 0" x-text="pendientes.length"
+          class="absolute -top-1 -right-1 bg-red-600 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center"></span>
+  </button>
+  <div x-show="abierto" x-cloak @click.outside="abierto = false"
+       class="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-200 max-h-96 overflow-y-auto">
+    <div class="p-3 border-b border-gray-100 font-semibold text-gray-800 text-sm">Solicitudes de cancelación</div>
+    <div x-show="pendientes.length === 0" class="p-4 text-xs text-gray-400 text-center">Sin solicitudes pendientes</div>
+    <template x-for="s in pendientes" :key="s.id">
+      <div class="p-3 border-b border-gray-100 text-sm">
+        <div class="font-semibold text-gray-800" x-text="s.contrato_folio + ' — ' + s.cliente_nombre"></div>
+        <div class="text-xs text-gray-500 mt-0.5" x-text="s.motivo || '(sin motivo)'"></div>
+        <div class="text-xs text-gray-400 mt-0.5">Pidió: <span x-text="s.solicitado_por || '—'"></span></div>
+        <div class="flex gap-2 mt-2">
+          <button @click="aprobar(s.id)"
+                  class="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold py-1.5 rounded-lg transition">Aprobar</button>
+          <button @click="rechazar(s.id)"
+                  class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 text-xs font-semibold py-1.5 rounded-lg transition">Rechazar</button>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>
+<script>
+function solicitudesCancelacionWidget() {
+  return {
+    esAdmin: window.ES_ADMIN,
+    abierto: false,
+    pendientes: [],
+    async init() {
+      if (!this.esAdmin) return;
+      await this.cargar();
+      setInterval(() => this.cargar(), 30000);
+    },
+    async cargar() {
+      try {
+        this.pendientes = await fetch('/api/contratos/solicitudes-cancelacion?estado=pendiente').then(r => r.json());
+      } catch(e) {}
+    },
+    async aprobar(solicitudId) {
+      if (!confirm('¿Aprobar la cancelación de este contrato? Esta acción no se puede deshacer.')) return;
+      await fetch(`/api/contratos/solicitudes-cancelacion/${solicitudId}/aprobar`, { method: 'POST' });
+      await this.cargar();
+    },
+    async rechazar(solicitudId) {
+      if (!confirm('¿Rechazar esta solicitud de cancelación?')) return;
+      await fetch(`/api/contratos/solicitudes-cancelacion/${solicitudId}/rechazar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ motivo_rechazo: null }),
+      });
+      await this.cargar();
+    },
+  };
+}
+</script>
+
 <!-- ═══ LAYOUT ══════════════════════════════════════════════════════════════ -->
 <div class="flex min-h-screen">
 

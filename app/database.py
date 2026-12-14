@@ -181,6 +181,23 @@ class CargoExtra(Base):
     contrato = relationship("Contrato", back_populates="cargos_extra")
 
 
+class SolicitudCancelacion(Base):
+    """Pedir cancelar un contrato sin la clave de administrador: queda
+    pendiente hasta que un admin la aprueba o rechaza desde el aviso del CRM."""
+    __tablename__ = "solicitudes_cancelacion"
+    id = Column(Integer, primary_key=True, index=True)
+    contrato_id = Column(Integer, ForeignKey("contratos.id"), nullable=False)
+    motivo = Column(Text)
+    solicitado_por = Column(String(200))
+    estado = Column(String(20), default="pendiente")  # pendiente | aprobada | rechazada
+    fecha_solicitud = Column(DateTime, default=datetime.utcnow)
+    resuelto_por = Column(String(200))
+    fecha_resolucion = Column(DateTime, nullable=True)
+    motivo_rechazo = Column(Text, nullable=True)
+
+    contrato = relationship("Contrato")
+
+
 class NotaRemision(Base):
     __tablename__ = "notas_remision"
     id = Column(Integer, primary_key=True, index=True)

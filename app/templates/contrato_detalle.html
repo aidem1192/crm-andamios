@@ -825,7 +825,8 @@
       <h2 class="font-bold text-red-700 mb-1">Cancelar contrato</h2>
       <p class="text-xs text-gray-500 mb-4">
         Esta acción marca el contrato como cancelado y libera el material asociado.
-        Requiere la contraseña de un usuario administrador.
+        Puedes cancelarlo directo con la contraseña de administrador, o mandar una
+        solicitud para que un administrador la apruebe desde su aviso en el CRM.
       </p>
       <form @submit.prevent="confirmarCancelar()" class="space-y-3 text-sm">
         <div>
@@ -833,12 +834,22 @@
           <textarea class="input" rows="2" x-model="modalCancelar.motivo" placeholder="Opcional"></textarea>
         </div>
         <div>
-          <label class="label">Contraseña de administrador *</label>
-          <input type="password" class="input" x-model="modalCancelar.password" required autofocus>
+          <label class="label">Contraseña de administrador <span x-show="!modalCancelar.solicitudEnviada">*</span></label>
+          <input type="password" class="input" x-model="modalCancelar.password"
+                 :required="!modalCancelar.solicitudEnviada" autofocus>
         </div>
         <div x-show="modalCancelar.error" class="text-red-600 text-xs" x-text="modalCancelar.error"></div>
-        <div class="flex justify-end gap-2 pt-2">
+        <div x-show="modalCancelar.solicitudEnviada" class="text-green-700 text-xs bg-green-50 rounded-lg px-3 py-2">
+          Solicitud enviada — queda pendiente de que un administrador la apruebe.
+        </div>
+        <div class="flex justify-end gap-2 pt-2 flex-wrap">
           <button type="button" @click="modalCancelar.abierto = false" class="btn-secondary">Cerrar</button>
+          <button type="button" @click="solicitarCancelacion()"
+                  x-show="!modalCancelar.solicitudEnviada"
+                  :disabled="modalCancelar.guardando"
+                  class="bg-orange-100 hover:bg-orange-200 disabled:opacity-40 text-orange-700 font-semibold px-4 py-2 rounded-lg transition">
+            Solicitar a un admin (sin clave)
+          </button>
           <button type="submit" :disabled="modalCancelar.guardando"
                   class="bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white font-semibold px-4 py-2 rounded-lg transition">
             <span x-show="!modalCancelar.guardando">Confirmar cancelación</span>
@@ -963,7 +974,7 @@ function contratoDetalle(id) {
       error: '',
       guardando: false,
     },
-    modalCancelar: { abierto: false, motivo: '', password: '', error: '', guardando: false },
+    modalCancelar: { abierto: false, motivo: '', password: '', error: '', guardando: false, solicitudEnviada: false },
     modalProgramar: { abierto: false, tipo: 'entrega', fecha: '', hora: '', notas: '', guardando: false, error: '', eventoExistente: null },
     modalCargoExtra: { abierto: false, concepto: '', monto: '', tipo: 'danio', error: '', guardando: false },
     modalDevolucion: {
@@ -1328,7 +1339,26 @@ function contratoDetalle(id) {
     },
 
     abrirModalCancelar() {
-      this.modalCancelar = { abierto: true, motivo: '', password: '', error: '', guardando: false };
+      this.modalCancelar = { abierto: true, motivo: '', password: '', error: '', guardando: false, solicitudEnviada: false };
+    },
+
+    async solicitarCancelacion() {
+      this.modalCancelar.error = '';
+      this.modalCancelar.guardando = true;
+      try {
+        const res = await fetch(`/api/contratos/${id}/solicitar-cancelacion`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ motivo: this.modalCancelar.motivo || null }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Error al enviar la solicitud');
+        this.modalCancelar.solicitudEnviada = true;
+      } catch(e) {
+        this.modalCancelar.error = e.message;
+      } finally {
+        this.modalCancelar.guardando = false;
+      }
     },
 
     async confirmarCancelar() {
