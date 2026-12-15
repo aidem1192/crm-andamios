@@ -60,11 +60,28 @@
     </div>
   </div>
 
+  <!-- Barra de selección para agrupar -->
+  <div x-show="seleccionados.length > 0" x-cloak
+       class="sticky top-0 z-10 mb-3 bg-orange-50 border border-orange-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="text-sm text-orange-800">
+      <span class="font-semibold" x-text="seleccionados.length"></span> gasto(s) seleccionado(s) ·
+      <span class="font-semibold" x-text="'$' + totalSeleccionados().toLocaleString('es-MX',{minimumFractionDigits:2})"></span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button @click="seleccionados = []" class="text-xs text-orange-700 hover:underline">Cancelar</button>
+      <button @click="abrirModalAgrupar()" :disabled="seleccionados.length < 2"
+              class="bg-orange-500 hover:bg-orange-600 disabled:opacity-40 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition">
+        Agrupar en una póliza
+      </button>
+    </div>
+  </div>
+
   <!-- Tabla -->
-  <div class="card overflow-x-auto">
+  <div class="card overflow-x-auto mb-6">
     <table class="min-w-full text-sm">
       <thead>
         <tr class="text-left text-gray-500 border-b border-gray-200 text-xs uppercase tracking-wide">
+          <th class="pb-3 pr-2 w-6"></th>
           <th class="pb-3 pr-4">Fecha</th>
           <th class="pb-3 pr-4">Concepto</th>
           <th class="pb-3 pr-4">Categoría</th>
@@ -76,15 +93,22 @@
       </thead>
       <tbody>
         <template x-if="cargando">
-          <tr><td colspan="7" class="py-10 text-center text-gray-400">Cargando…</td></tr>
+          <tr><td colspan="8" class="py-10 text-center text-gray-400">Cargando…</td></tr>
         </template>
         <template x-if="!cargando && lista.length === 0">
-          <tr><td colspan="7" class="py-10 text-center text-gray-400">No hay gastos registrados.</td></tr>
+          <tr><td colspan="8" class="py-10 text-center text-gray-400">No hay gastos registrados.</td></tr>
         </template>
         <template x-for="g in lista" :key="g.id">
           <tr class="border-b border-gray-50 hover:bg-red-50 transition">
+            <td class="py-3 pr-2">
+              <input type="checkbox" :value="g.id" x-model.number="seleccionados" x-show="!g.grupo_id">
+            </td>
             <td class="py-3 pr-4 text-gray-600" x-text="g.fecha"></td>
-            <td class="py-3 pr-4 font-medium text-gray-800" x-text="g.concepto"></td>
+            <td class="py-3 pr-4 font-medium text-gray-800">
+              <span x-text="g.concepto"></span>
+              <a x-show="g.grupo_id" :href="'#poliza-' + g.grupo_id"
+                 class="block text-xs text-orange-600 hover:underline" x-text="'📎 Póliza ' + g.grupo_folio"></a>
+            </td>
             <td class="py-3 pr-4">
               <span :class="catBadge(g.categoria)" x-text="catLabel(g.categoria)"></span>
             </td>
@@ -96,7 +120,7 @@
             <td class="py-3 pr-4 text-right font-semibold text-red-600"
                 x-text="'$' + Number(g.monto).toLocaleString('es-MX',{minimumFractionDigits:2})"></td>
             <td class="py-3 flex items-center gap-2 justify-end">
-              <a :href="'/api/gastos/' + g.id + '/gasto-papel'" target="_blank"
+              <a x-show="!g.grupo_id" :href="'/api/gastos/' + g.id + '/gasto-papel'" target="_blank"
                  class="text-orange-600 hover:underline text-xs font-medium whitespace-nowrap">📋 Cheque póliza</a>
               <button x-show="esAdmin" @click="confirmarEliminar(g)"
                       class="text-gray-300 hover:text-red-500 transition text-lg leading-none">🗑</button>
@@ -105,6 +129,86 @@
         </template>
       </tbody>
     </table>
+  </div>
+
+  <!-- Pólizas agrupadas -->
+  <div class="card" x-show="grupos.length > 0">
+    <h2 class="font-semibold text-gray-800 mb-3">Pólizas agrupadas (varios gastos en una sola factura)</h2>
+    <div class="space-y-3">
+      <template x-for="grp in grupos" :key="grp.id">
+        <div :id="'poliza-' + grp.id" class="border border-gray-100 rounded-xl p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-semibold text-orange-600" x-text="grp.folio"></span>
+              <span class="text-gray-500 text-sm ml-2" x-text="grp.fecha"></span>
+              <span class="text-gray-500 text-sm ml-2" x-text="'· ' + grp.a_quien_se_le_pago"></span>
+              <span class="text-gray-400 text-xs ml-2" x-show="grp.factura_no" x-text="'· Factura ' + grp.factura_no"></span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="font-bold text-red-600" x-text="'$' + grp.monto_total.toLocaleString('es-MX',{minimumFractionDigits:2})"></span>
+              <a :href="'/api/gastos/grupos/' + grp.id + '/gasto-papel'" target="_blank"
+                 class="text-orange-600 hover:underline text-xs font-medium whitespace-nowrap">📋 Cheque póliza</a>
+              <button x-show="esAdmin" @click="confirmarDesagrupar(grp)"
+                      class="text-xs text-gray-400 hover:text-red-500">Deshacer</button>
+            </div>
+          </div>
+          <div class="mt-2 text-xs text-gray-500 space-y-0.5">
+            <template x-for="g in grp.gastos" :key="g.id">
+              <div class="flex justify-between">
+                <span x-text="g.fecha + ' · ' + g.concepto"></span>
+                <span x-text="'$' + Number(g.monto).toLocaleString('es-MX',{minimumFractionDigits:2})"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <!-- Modal agrupar -->
+  <div x-show="modalAgrupar.abierto" x-cloak
+       class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <h3 class="font-bold text-gray-800 mb-1">Agrupar en una póliza</h3>
+      <p class="text-xs text-gray-500 mb-4">
+        <span x-text="seleccionados.length"></span> gastos ·
+        <span class="font-semibold" x-text="'$' + totalSeleccionados().toLocaleString('es-MX',{minimumFractionDigits:2})"></span> total
+      </p>
+      <div class="space-y-3">
+        <div>
+          <label class="label">Fecha de la factura</label>
+          <input type="date" class="input" x-model="modalAgrupar.fecha">
+        </div>
+        <div>
+          <label class="label">A quién se le pagó *</label>
+          <input type="text" class="input" x-model="modalAgrupar.a_quien_se_le_pago"
+                 placeholder="Nombre de la persona o empresa" />
+        </div>
+        <div>
+          <label class="flex items-center gap-2 mb-1.5">
+            <input type="checkbox" x-model="modalAgrupar.mismoQuienRecibe" />
+            <span class="text-xs text-gray-500">Quien recibe es el mismo</span>
+          </label>
+          <div x-show="!modalAgrupar.mismoQuienRecibe">
+            <label class="label">Quien recibe / firma</label>
+            <input type="text" class="input" x-model="modalAgrupar.quien_recibe" />
+          </div>
+        </div>
+        <div>
+          <label class="label">Factura N° (opcional)</label>
+          <input type="text" class="input" x-model="modalAgrupar.factura_no" />
+        </div>
+        <p x-show="modalAgrupar.error" x-text="modalAgrupar.error"
+           class="text-red-600 text-sm bg-red-50 rounded-lg px-3 py-2"></p>
+      </div>
+      <div class="flex gap-3 mt-4">
+        <button @click="modalAgrupar.abierto = false" class="flex-1 btn-secondary">Cancelar</button>
+        <button @click="guardarAgrupar()" :disabled="modalAgrupar.guardando"
+          class="flex-1 bg-orange-500 hover:bg-orange-600 text-white py-2 rounded-lg font-medium transition">
+          <span x-text="modalAgrupar.guardando ? 'Guardando...' : 'Agrupar'"></span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- ═══ MODAL REGISTRO ═══════════════════════════════════════════════════ -->
@@ -294,13 +398,74 @@ function gastosApp() {
     },
     modalEliminar: { abierto:false, id:null, concepto:'' },
     gastoRecienCreado: null,
+    seleccionados: [],
+    grupos: [],
+    modalAgrupar: {
+      abierto:false, fecha: new Date().toISOString().slice(0,10),
+      a_quien_se_le_pago:'', quien_recibe:'', mismoQuienRecibe:true, factura_no:'',
+      error:'', guardando:false,
+    },
 
     async init() {
       this.cargando = true;
-      const r = await fetch('/api/gastos');
+      const [r, rg] = await Promise.all([fetch('/api/gastos'), fetch('/api/gastos/grupos')]);
       this.todos = await r.json();
+      this.grupos = await rg.json();
       this.filtrar();
       this.cargando = false;
+    },
+
+    async cargarGrupos() {
+      this.grupos = await fetch('/api/gastos/grupos').then(r => r.json());
+    },
+
+    totalSeleccionados() {
+      return this.todos
+        .filter(g => this.seleccionados.includes(g.id))
+        .reduce((s, g) => s + g.monto, 0);
+    },
+
+    abrirModalAgrupar() {
+      this.modalAgrupar = {
+        abierto:true, fecha: new Date().toISOString().slice(0,10),
+        a_quien_se_le_pago:'', quien_recibe:'', mismoQuienRecibe:true, factura_no:'',
+        error:'', guardando:false,
+      };
+    },
+
+    async guardarAgrupar() {
+      if (!this.modalAgrupar.a_quien_se_le_pago.trim()) {
+        this.modalAgrupar.error = 'Falta indicar a quién se le pagó.'; return;
+      }
+      this.modalAgrupar.guardando = true;
+      this.modalAgrupar.error = '';
+      try {
+        const r = await fetch('/api/gastos/agrupar', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            gasto_ids: this.seleccionados,
+            fecha: this.modalAgrupar.fecha,
+            a_quien_se_le_pago: this.modalAgrupar.a_quien_se_le_pago,
+            quien_recibe: this.modalAgrupar.mismoQuienRecibe ? null : (this.modalAgrupar.quien_recibe || null),
+            factura_no: this.modalAgrupar.factura_no || null,
+          }),
+        });
+        const d = await r.json();
+        if (!r.ok) { this.modalAgrupar.error = d.detail || 'Error al agrupar.'; return; }
+        this.modalAgrupar.abierto = false;
+        this.seleccionados = [];
+        await this.init();
+      } catch(e) {
+        this.modalAgrupar.error = 'Error de conexión.';
+      } finally {
+        this.modalAgrupar.guardando = false;
+      }
+    },
+
+    async confirmarDesagrupar(grp) {
+      if (!confirm('¿Deshacer la póliza ' + grp.folio + '? Los gastos vuelven a quedar sueltos.')) return;
+      await fetch('/api/gastos/grupos/' + grp.id, { method: 'DELETE' });
+      await this.init();
     },
 
     filtrar() {

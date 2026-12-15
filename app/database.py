@@ -420,7 +420,27 @@ class Gasto(Base):
     quien_recibe = Column(String(200))
     factura_no = Column(String(50))
     hecho_por = Column(String(200))
+    # Varios gastos sueltos se pueden juntar bajo una sola factura/póliza final
+    grupo_id = Column(Integer, ForeignKey("grupos_gastos.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+    grupo = relationship("GrupoGasto", back_populates="gastos")
+
+
+class GrupoGasto(Base):
+    """Varios gastos sueltos (ej. cargadas de gasolina del mes) consolidados
+    bajo una sola factura/Cheque Póliza al final."""
+    __tablename__ = "grupos_gastos"
+    id = Column(Integer, primary_key=True, index=True)
+    folio = Column(String(20), unique=True)
+    fecha = Column(Date, nullable=False)
+    a_quien_se_le_pago = Column(String(200))
+    quien_recibe = Column(String(200))
+    factura_no = Column(String(50))
+    hecho_por = Column(String(200))
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    gastos = relationship("Gasto", back_populates="grupo")
 
 
 class Cotizacion(Base):
@@ -635,6 +655,8 @@ def _migrar_columnas_nuevas():
                 conn.execute(text("ALTER TABLE gastos ADD COLUMN factura_no VARCHAR(50)"))
             if "hecho_por" not in cols_g:
                 conn.execute(text("ALTER TABLE gastos ADD COLUMN hecho_por VARCHAR(200)"))
+            if "grupo_id" not in cols_g:
+                conn.execute(text("ALTER TABLE gastos ADD COLUMN grupo_id INTEGER REFERENCES grupos_gastos(id)"))
             conn.commit()
 
     if "pagos" in inspector.get_table_names():
