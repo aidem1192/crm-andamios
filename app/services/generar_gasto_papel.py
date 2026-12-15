@@ -100,13 +100,57 @@ def generar_gasto_papel(data: dict) -> Path:
         ancho_label = c.stringWidth(f"{label}: ", "Helvetica-Bold", size)
         c.drawString(x + ancho_label, y, str(valor)[:60])
 
+    def _envolver(texto_largo, font, size, ancho_max):
+        """Parte texto_largo en renglones que quepan en ancho_max (puntos),
+        cortando por palabras completas."""
+        palabras = str(texto_largo).split()
+        lineas, actual = [], ""
+        for palabra in palabras:
+            prueba = (actual + " " + palabra).strip()
+            if c.stringWidth(prueba, font, size) <= ancho_max or not actual:
+                actual = prueba
+            else:
+                lineas.append(actual)
+                actual = palabra
+        if actual:
+            lineas.append(actual)
+        return lineas
+
+    def texto_concepto(label, valor, size=9):
+        """El concepto puede ser largo (ej. una póliza que junta varios
+        gastos) y no tiene límite fijo de renglones — se reparte en tantas
+        líneas como haga falta, angostas en el primer renglón (comparte fila
+        con 'Recibe' a la derecha) y a todo lo ancho en los siguientes."""
+        x_frac, y_frac = CAMPOS["concepto"]
+        x = _fx(x_frac)
+        y = _fy(y_frac)
+        c.setFont("Helvetica-Bold", size)
+        c.drawString(x, y, f"{label}:")
+        ancho_label = c.stringWidth(f"{label}: ", "Helvetica-Bold", size)
+
+        ancho_primera = _fx(CAMPOS["quien_recibe"][0]) - x - ancho_label - 0.3 * cm
+        ancho_resto = _fx(0.95) - x
+
+        c.setFont("Helvetica", size)
+        lineas = _envolver(valor, "Helvetica", size, ancho_primera)
+        # Si la primera línea angosta dejó muchas palabras sueltas, se
+        # recalcula a todo lo ancho a partir del segundo renglón.
+        if len(lineas) > 1:
+            resto = str(valor)[len(lineas[0]):].strip()
+            lineas = [lineas[0]] + _envolver(resto, "Helvetica", size, ancho_resto)
+
+        interlineado = size + 3
+        for i, linea in enumerate(lineas):
+            xi = x + ancho_label if i == 0 else x
+            c.drawString(xi, y - i * interlineado, linea)
+
     texto("a_quien_se_le_pago", "A quién se le pagó", data.get("a_quien_se_le_pago", ""))
     if data.get("factura_no"):
         texto("factura_no", "Factura N°", data["factura_no"])
     texto("importe_letra", "Importe con letra", letra, size=8)
     texto("fecha", "Fecha", f"{fecha.day:02d}/{MESES_ES[fecha.month-1]}/{fecha.year}")
     texto("importe_num", "Importe", f"$ {monto:,.2f}")
-    texto("concepto", "Concepto", data.get("concepto", ""))
+    texto_concepto("Concepto", data.get("concepto", ""))
     texto("quien_recibe", "Recibe", data.get("quien_recibe", ""))
     texto("hecho_por", "Hecho por", data.get("hecho_por", ""))
 
