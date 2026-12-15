@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Reportes{% endblock %}
 {% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <div x-data="reportesPage()" x-init="init()" x-cloak>
 
   <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -8,8 +9,111 @@
       <h1 class="text-xl font-bold text-gray-800">Reportes</h1>
       <p class="text-gray-400 text-sm">Indicadores, ingresos, gastos y tendencias</p>
     </div>
+    <button @click="exportarExcel()"
+      class="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+      </svg>
+      Exportar Excel
+    </button>
+  </div>
+
+  <!-- ══ TABS DE SECCIONES ══════════════════════════════════════════════════ -->
+  <div class="flex flex-wrap gap-2 mb-5 border-b border-gray-200 pb-3">
+    <template x-for="t in tabs" :key="t.key">
+      <button @click="cambiarTab(t.key)"
+        :class="activeTab === t.key ? 'bg-orange-500 text-white shadow-sm' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'"
+        class="px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5">
+        <span x-text="t.icono"></span>
+        <span x-text="t.label"></span>
+        <span x-show="t.badge && t.badge() > 0"
+              class="bg-red-500 text-white text-xs font-bold rounded-full w-4 h-4 flex items-center justify-center"
+              x-text="t.badge ? t.badge() : ''"></span>
+      </button>
+    </template>
+  </div>
+
+  <!-- ══ SECCIÓN: RESUMEN ═══════════════════════════════════════════════════ -->
+  <div x-show="activeTab === 'resumen'">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+      <div class="card">
+        <div class="text-gray-400 text-xs mb-1">Contratos activos</div>
+        <div class="text-2xl font-bold text-gray-800" x-text="resumen.contratos_activos ?? '—'"></div>
+      </div>
+      <div class="card">
+        <div class="text-gray-400 text-xs mb-1">Ingreso diario (activos)</div>
+        <div class="text-2xl font-bold text-orange-600" x-text="'$' + fmt(resumen.ingreso_diario_activo)"></div>
+      </div>
+      <div class="card">
+        <div class="text-gray-400 text-xs mb-1">Ingreso este mes</div>
+        <div class="text-2xl font-bold text-gray-800" x-text="'$' + fmt(resumen.ingreso_mes_actual)"></div>
+      </div>
+      <div class="card">
+        <div class="text-gray-400 text-xs mb-1">Histórico total</div>
+        <div class="text-2xl font-bold text-gray-800" x-text="'$' + fmt(resumen.ingreso_total_historico)"></div>
+      </div>
+    </div>
+
+    <!-- Alertas de devolución vencida -->
+    <template x-if="alertasDevolucion.length > 0">
+      <div class="card border-red-300 bg-red-50 mb-5">
+        <h2 class="font-semibold text-red-700 mb-3 flex items-center gap-2">
+          ⚠ Alertas de devolución (<span x-text="alertasDevolucion.length"></span>)
+        </h2>
+        <div class="space-y-2">
+          <template x-for="a in alertasDevolucion" :key="a.id">
+            <a :href="'/contratos/' + a.id" class="block bg-white rounded-lg p-3 text-sm hover:shadow transition">
+              <div class="flex justify-between items-center">
+                <div>
+                  <span class="font-semibold text-orange-600" x-text="a.folio"></span>
+                  <span class="text-gray-600" x-text="' · ' + a.cliente"></span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
+                      :class="a.dia_extra ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'"
+                      x-text="a.dia_extra ? 'DÍA EXTRA' : 'EN RIESGO'"></span>
+              </div>
+              <div class="text-gray-400 text-xs mt-1" x-text="a.mensaje"></div>
+            </a>
+          </template>
+        </div>
+      </div>
+    </template>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+      <div class="card">
+        <h2 class="font-semibold text-gray-700 mb-3">Ingresos por mes (últimos 6 meses)</h2>
+        <div class="h-56"><canvas x-ref="cvIngresosMes"></canvas></div>
+      </div>
+      <div class="card">
+        <h2 class="font-semibold text-gray-700 mb-3">Materiales en obra</h2>
+        <div class="overflow-y-auto max-h-56">
+          <table class="w-full text-sm">
+            <thead class="sticky top-0 bg-white">
+              <tr class="text-left text-gray-400 text-xs border-b">
+                <th class="pb-2">Material</th>
+                <th class="pb-2 text-center">En obra</th>
+                <th class="pb-2 text-right">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="m in materialesEnObra" :key="m.material">
+                <tr class="border-b last:border-0">
+                  <td class="py-2" x-text="m.material"></td>
+                  <td class="py-2 text-center font-semibold" :class="m.en_obra > 0 ? 'text-orange-600' : 'text-gray-300'" x-text="m.en_obra"></td>
+                  <td class="py-2 text-right text-gray-400 text-xs" x-text="m.estado"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SECCIÓN: INGRESOS Y PAGOS ══════════════════════════════════════════ -->
+  <div x-show="activeTab === 'ingresos'">
     <!-- Selector de periodo -->
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2 mb-4">
       <template x-for="p in periodos" :key="p.key">
         <button @click="selPeriodo = p.key; cargarPeriodo()"
           :class="selPeriodo === p.key ? 'bg-orange-500 text-white' : 'bg-white text-gray-600 border border-gray-200'"
@@ -22,486 +126,392 @@
         <span class="text-gray-400 text-xs">al</span>
         <input type="date" x-model="rangoFin" class="input text-sm py-1" @change="cargarPeriodo()">
       </div>
-      <button @click="exportarExcel()"
-        class="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-        </svg>
-        Exportar Excel
-      </button>
     </div>
-  </div>
 
-  <!-- KPIs generales -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
-    <div class="card">
-      <div class="text-gray-400 text-xs mb-1">Contratos activos</div>
-      <div class="text-2xl font-bold text-gray-800" x-text="resumen.contratos_activos ?? '—'"></div>
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
+      <div class="card bg-blue-50 border border-blue-100">
+        <div class="text-blue-400 text-xs mb-1">Facturado (periodo)</div>
+        <div class="text-xl font-bold text-blue-700" x-text="'$' + fmt(periodo.total_facturado)"></div>
+      </div>
+      <div class="card bg-green-50 border border-green-100">
+        <div class="text-green-400 text-xs mb-1">Cobrado (periodo)</div>
+        <div class="text-xl font-bold text-green-700" x-text="'$' + fmt(periodo.total_cobrado)"></div>
+      </div>
+      <div class="card bg-red-50 border border-red-100">
+        <div class="text-red-400 text-xs mb-1">Gastos (periodo)</div>
+        <div class="text-xl font-bold text-red-700" x-text="'$' + fmt(periodo.total_gastos)"></div>
+      </div>
+      <div class="card" :class="(periodo.utilidad||0) >= 0 ? 'bg-emerald-50 border border-emerald-100' : 'bg-red-50 border border-red-100'">
+        <div class="text-xs mb-1" :class="(periodo.utilidad||0) >= 0 ? 'text-emerald-400' : 'text-red-400'">Utilidad estimada</div>
+        <div class="text-xl font-bold" :class="(periodo.utilidad||0) >= 0 ? 'text-emerald-700' : 'text-red-700'" x-text="'$' + fmt(periodo.utilidad)"></div>
+      </div>
+      <div class="card bg-gray-50">
+        <div class="text-gray-400 text-xs mb-1">Contratos / Pagos</div>
+        <div class="text-xl font-bold text-gray-700">
+          <span x-text="periodo.num_contratos ?? 0"></span>
+          <span class="text-gray-400 text-sm"> / </span>
+          <span x-text="periodo.num_pagos ?? 0"></span>
+        </div>
+      </div>
     </div>
-    <div class="card">
-      <div class="text-gray-400 text-xs mb-1">Ingreso diario (activos)</div>
-      <div class="text-2xl font-bold text-orange-600" x-text="'$' + fmt(resumen.ingreso_diario_activo)"></div>
-    </div>
-    <div class="card">
-      <div class="text-gray-400 text-xs mb-1">Ingreso este mes</div>
-      <div class="text-2xl font-bold text-gray-800" x-text="'$' + fmt(resumen.ingreso_mes_actual)"></div>
-    </div>
-    <div class="card">
-      <div class="text-gray-400 text-xs mb-1">Histórico total</div>
-      <div class="text-2xl font-bold text-gray-800" x-text="'$' + fmt(resumen.ingreso_total_historico)"></div>
-    </div>
-  </div>
 
-  <!-- KPIs del periodo seleccionado -->
-  <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
-    <div class="card bg-blue-50 border border-blue-100">
-      <div class="text-blue-400 text-xs mb-1">Facturado (periodo)</div>
-      <div class="text-xl font-bold text-blue-700" x-text="'$' + fmt(periodo.total_facturado)"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+      <div class="card">
+        <h2 class="font-semibold text-gray-700 mb-3">Tendencia de cobros por semana</h2>
+        <div class="h-56"><canvas x-ref="cvTendencia"></canvas></div>
+      </div>
+      <div class="card">
+        <h2 class="font-semibold text-gray-700 mb-3">Pagos recibidos por método (efectivo, transferencia, etc.)</h2>
+        <div class="h-56"><canvas x-ref="cvMetodos"></canvas></div>
+      </div>
     </div>
-    <div class="card bg-green-50 border border-green-100">
-      <div class="text-green-400 text-xs mb-1">Cobrado (periodo)</div>
-      <div class="text-xl font-bold text-green-700" x-text="'$' + fmt(periodo.total_cobrado)"></div>
+
+    <!-- Detalle pagos del periodo -->
+    <div class="card mb-5">
+      <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+        <h2 class="font-semibold text-gray-700">Pagos del periodo</h2>
+        <div class="flex items-center gap-2">
+          <select x-model="filtroMetodoPago" class="input text-xs py-1 max-w-[160px]">
+            <option value="">Todos los métodos</option>
+            <template x-for="m in (periodo.metodos_pago||[])" :key="m.metodo">
+              <option :value="m.metodo" x-text="m.metodo"></option>
+            </template>
+          </select>
+          <span class="text-xs text-gray-400" x-text="pagosFiltrados().length + ' pagos'"></span>
+        </div>
+      </div>
+      <template x-if="(periodo.pagos||[]).length === 0">
+        <div class="text-gray-400 text-sm py-4 text-center">Sin pagos en este periodo.</div>
+      </template>
+      <div class="overflow-x-auto" x-show="(periodo.pagos||[]).length > 0">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-gray-400 text-xs border-b">
+              <th class="pb-2">Folio</th>
+              <th class="pb-2">Fecha</th>
+              <th class="pb-2">Contrato</th>
+              <th class="pb-2">Cliente</th>
+              <th class="pb-2">Método</th>
+              <th class="pb-2 text-right">Monto</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="p in pagosFiltrados()" :key="p.folio">
+              <tr class="border-b last:border-0">
+                <td class="py-2 text-gray-400 text-xs" x-text="p.folio"></td>
+                <td class="py-2 text-xs" x-text="p.fecha"></td>
+                <td class="py-2 font-medium text-orange-600 text-xs" x-text="p.contrato"></td>
+                <td class="py-2 text-xs" x-text="p.cliente"></td>
+                <td class="py-2 text-xs">
+                  <span class="px-2 py-0.5 bg-gray-100 rounded-full" x-text="p.metodo"></span>
+                </td>
+                <td class="py-2 text-right font-semibold text-green-700" x-text="'$' + fmt(p.monto)"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
     </div>
-    <div class="card bg-red-50 border border-red-100">
-      <div class="text-red-400 text-xs mb-1">Gastos (periodo)</div>
-      <div class="text-xl font-bold text-red-700" x-text="'$' + fmt(periodo.total_gastos)"></div>
-    </div>
-    <div class="card" :class="(periodo.utilidad||0) >= 0 ? 'bg-emerald-50 border border-emerald-100' : 'bg-red-50 border border-red-100'">
-      <div class="text-xs mb-1" :class="(periodo.utilidad||0) >= 0 ? 'text-emerald-400' : 'text-red-400'">Utilidad estimada</div>
-      <div class="text-xl font-bold" :class="(periodo.utilidad||0) >= 0 ? 'text-emerald-700' : 'text-red-700'" x-text="'$' + fmt(periodo.utilidad)"></div>
-    </div>
-    <div class="card bg-gray-50">
-      <div class="text-gray-400 text-xs mb-1">Contratos / Pagos</div>
-      <div class="text-xl font-bold text-gray-700">
-        <span x-text="periodo.num_contratos ?? 0"></span>
-        <span class="text-gray-400 text-sm"> / </span>
-        <span x-text="periodo.num_pagos ?? 0"></span>
+
+    <!-- Corte de caja semanal (PDF) -->
+    <div class="card">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-semibold text-gray-700">Corte de caja semanal</h2>
+          <p class="text-gray-400 text-xs mt-0.5">PDF con total cobrado por método de pago, detalle de pagos y espacio de firma.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input type="date" x-model="corteFecha" class="input text-sm py-1">
+          <button @click="descargarCorteCaja()"
+            class="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition">
+            📄 Descargar corte
+          </button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Alertas de devolución vencida -->
-  <template x-if="alertasDevolucion.length > 0">
-    <div class="card border-red-300 bg-red-50 mb-5">
-      <h2 class="font-semibold text-red-700 mb-3 flex items-center gap-2">
-        ⚠ Alertas de devolución (<span x-text="alertasDevolucion.length"></span>)
-      </h2>
-      <div class="space-y-2">
-        <template x-for="a in alertasDevolucion" :key="a.id">
-          <a :href="'/contratos/' + a.id" class="block bg-white rounded-lg p-3 text-sm hover:shadow transition">
-            <div class="flex justify-between items-center">
+  <!-- ══ SECCIÓN: COBRANZA Y VENCIDOS ═══════════════════════════════════════ -->
+  <div x-show="activeTab === 'cobranza'">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+      <div class="card">
+        <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+          <h2 class="font-semibold text-gray-700">Contratos por vencer / vencidos</h2>
+          <select x-model.number="diasPorVencer" @change="cargarPorVencer()" class="input text-xs py-1 max-w-[140px]">
+            <option :value="3">Próximos 3 días</option>
+            <option :value="7">Próximos 7 días</option>
+            <option :value="15">Próximos 15 días</option>
+            <option :value="30">Próximos 30 días</option>
+          </select>
+        </div>
+        <div class="h-40 mb-3"><canvas x-ref="cvVencidos"></canvas></div>
+        <template x-if="porVencer.length === 0">
+          <div class="text-gray-400 text-sm">No hay contratos por vencer en ese rango.</div>
+        </template>
+        <div class="space-y-2 max-h-72 overflow-y-auto">
+          <template x-for="c in porVencer" :key="c.id">
+            <a :href="'/contratos/' + c.id" class="flex justify-between items-center p-2 rounded-lg hover:bg-gray-50 text-sm">
               <div>
-                <span class="font-semibold text-orange-600" x-text="a.folio"></span>
-                <span class="text-gray-600" x-text="' · ' + a.cliente"></span>
+                <span class="font-semibold text-orange-600" x-text="c.folio"></span>
+                <span class="text-gray-600" x-text="' · ' + c.cliente"></span>
+                <div class="text-gray-400 text-xs" x-text="'Vence: ' + c.fecha_fin"></div>
               </div>
               <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
-                    :class="a.dia_extra ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'"
-                    x-text="a.dia_extra ? 'DÍA EXTRA' : 'EN RIESGO'"></span>
-            </div>
-            <div class="text-gray-400 text-xs mt-1" x-text="a.mensaje"></div>
-          </a>
-        </template>
-      </div>
-    </div>
-  </template>
-
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
-
-    <!-- Métodos de pago -->
-    <div class="card">
-      <h2 class="font-semibold text-gray-700 mb-3">Métodos de pago</h2>
-      <template x-if="(periodo.metodos_pago||[]).length === 0">
-        <div class="text-gray-400 text-sm">Sin pagos en este periodo.</div>
-      </template>
-      <div class="space-y-2">
-        <template x-for="m in (periodo.metodos_pago||[])" :key="m.metodo">
-          <div class="flex items-center gap-3">
-            <div class="flex-1">
-              <div class="flex justify-between text-sm mb-1">
-                <span class="font-medium text-gray-700" x-text="m.metodo"></span>
-                <span class="text-orange-600 font-semibold" x-text="'$' + fmt(m.monto)"></span>
-              </div>
-              <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-                <div class="h-full bg-orange-400 rounded-full transition-all"
-                     :style="'width:' + pctMetodo(m.monto) + '%'"></div>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
-    </div>
-
-    <!-- Con factura vs cliente mostrador -->
-    <div class="card">
-      <h2 class="font-semibold text-gray-700 mb-3">Con factura vs. cliente mostrador (periodo)</h2>
-      <template x-if="(facturacion.contratos||[]).length === 0">
-        <div class="text-gray-400 text-sm">Sin contratos en este periodo.</div>
-      </template>
-      <div class="space-y-3" x-show="(facturacion.contratos||[]).length > 0">
-        <div class="flex items-center gap-3">
-          <div class="flex-1">
-            <div class="flex justify-between text-sm mb-1">
-              <span class="font-medium text-blue-700">🧾 Con factura</span>
-              <span class="text-blue-700 font-semibold">
-                <span x-text="facturacion.con_factura ? facturacion.con_factura.cantidad : 0"></span> ·
-                $<span x-text="fmt(facturacion.con_factura ? facturacion.con_factura.total : 0)"></span>
-              </span>
-            </div>
-            <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div class="h-full bg-blue-500 rounded-full transition-all" :style="'width:' + pctFacturacion('con_factura') + '%'"></div>
-            </div>
-          </div>
-        </div>
-        <div class="flex items-center gap-3">
-          <div class="flex-1">
-            <div class="flex justify-between text-sm mb-1">
-              <span class="font-medium text-gray-600">🛒 Cliente mostrador</span>
-              <span class="text-gray-600 font-semibold">
-                <span x-text="facturacion.sin_factura ? facturacion.sin_factura.cantidad : 0"></span> ·
-                $<span x-text="fmt(facturacion.sin_factura ? facturacion.sin_factura.total : 0)"></span>
-              </span>
-            </div>
-            <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div class="h-full bg-gray-400 rounded-full transition-all" :style="'width:' + pctFacturacion('sin_factura') + '%'"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tendencia semanal -->
-    <div class="card">
-      <h2 class="font-semibold text-gray-700 mb-3">Tendencia de cobros por semana</h2>
-      <template x-if="(periodo.tendencia_semanas||[]).length === 0">
-        <div class="text-gray-400 text-sm">Sin datos.</div>
-      </template>
-      <div class="flex items-end gap-2 h-36" x-show="(periodo.tendencia_semanas||[]).length > 0">
-        <template x-for="s in (periodo.tendencia_semanas||[])" :key="s.semana">
-          <div class="flex-1 flex flex-col items-center justify-end h-full">
-            <div class="text-xs text-gray-500 mb-1" x-text="s.cobrado > 0 ? '$' + fmt(s.cobrado) : ''"></div>
-            <div class="w-full bg-orange-400 rounded-t transition-all"
-                 :style="'height:' + barAlturaSem(s.cobrado) + '%'"></div>
-            <div class="text-xs text-gray-400 mt-1 truncate w-full text-center" x-text="s.semana.slice(5)"></div>
-          </div>
-        </template>
-      </div>
-    </div>
-
-    <!-- Contratos por vencer -->
-    <div class="card">
-      <h2 class="font-semibold text-gray-700 mb-3">Contratos por vencer (próximos 3 días)</h2>
-      <template x-if="porVencer.length === 0">
-        <div class="text-gray-400 text-sm">No hay contratos por vencer.</div>
-      </template>
-      <div class="space-y-2">
-        <template x-for="c in porVencer" :key="c.id">
-          <a :href="'/contratos/' + c.id" class="flex justify-between items-center p-2 rounded-lg hover:bg-gray-50 text-sm">
-            <div>
-              <span class="font-semibold text-orange-600" x-text="c.folio"></span>
-              <span class="text-gray-600" x-text="' · ' + c.cliente"></span>
-              <div class="text-gray-400 text-xs" x-text="'Vence: ' + c.fecha_fin"></div>
-            </div>
-            <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
-                  :class="c.vencido ? 'bg-red-100 text-red-700' : (c.dias_restantes === 0 ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700')"
-                  x-text="c.vencido ? 'VENCIDO' : (c.dias_restantes === 0 ? 'HOY' : c.dias_restantes + ' día(s)')"></span>
-          </a>
-        </template>
-      </div>
-    </div>
-
-    <!-- Materiales en obra -->
-    <div class="card">
-      <h2 class="font-semibold text-gray-700 mb-3">Materiales en obra</h2>
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="text-left text-gray-400 text-xs border-b">
-            <th class="pb-2">Material</th>
-            <th class="pb-2 text-center">En obra</th>
-            <th class="pb-2 text-right">Estado</th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="m in materialesEnObra" :key="m.material">
-            <tr class="border-b last:border-0">
-              <td class="py-2" x-text="m.material"></td>
-              <td class="py-2 text-center font-semibold" :class="m.en_obra > 0 ? 'text-orange-600' : 'text-gray-300'" x-text="m.en_obra"></td>
-              <td class="py-2 text-right text-gray-400 text-xs" x-text="m.estado"></td>
-            </tr>
+                    :class="c.vencido ? 'bg-red-100 text-red-700' : (c.dias_restantes === 0 ? 'bg-yellow-100 text-yellow-700' : 'bg-blue-100 text-blue-700')"
+                    x-text="c.vencido ? 'VENCIDO' : (c.dias_restantes === 0 ? 'HOY' : c.dias_restantes + ' día(s)')"></span>
+            </a>
           </template>
-        </tbody>
-      </table>
-    </div>
+        </div>
+      </div>
 
-  </div>
-
-  <!-- Estado de movimientos por cliente -->
-  <div class="card mb-5">
-    <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
-      <h2 class="font-semibold text-gray-700">Estado de movimientos por cliente</h2>
-      <input type="text" x-model="buscaMovimiento" placeholder="Buscar cliente o material…"
-             class="input text-sm py-1 max-w-xs">
-    </div>
-    <template x-if="estadoMovimientos.length === 0">
-      <div class="text-gray-400 text-sm py-4 text-center">No hay material pendiente de devolución en este momento.</div>
-    </template>
-    <div class="overflow-x-auto" x-show="estadoMovimientos.length > 0">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="text-left text-gray-400 text-xs border-b">
-            <th class="pb-2">Cliente</th>
-            <th class="pb-2">Contrato</th>
-            <th class="pb-2">Material</th>
-            <th class="pb-2 text-center">Entregado</th>
-            <th class="pb-2 text-center">Devuelto</th>
-            <th class="pb-2 text-center">Pendiente</th>
-            <th class="pb-2">Último movimiento</th>
-            <th class="pb-2 text-right">Días en campo</th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="m in movimientosFiltrados()" :key="m.contrato_id + '-' + m.material">
-            <tr class="border-b last:border-0">
-              <td class="py-2">
-                <a :href="'/contratos/' + m.contrato_id" class="font-medium text-gray-700 hover:text-orange-600" x-text="m.cliente"></a>
-              </td>
-              <td class="py-2 text-orange-600 font-medium" x-text="m.contrato_folio"></td>
-              <td class="py-2" x-text="m.material"></td>
-              <td class="py-2 text-center" x-text="m.cantidad_entregada"></td>
-              <td class="py-2 text-center" x-text="m.cantidad_devuelta"></td>
-              <td class="py-2 text-center font-bold text-orange-600" x-text="m.cantidad_pendiente"></td>
-              <td class="py-2 text-xs">
-                <template x-if="m.ultimo_movimiento">
-                  <span>
+      <div class="card">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-gray-700">Cuentas por cobrar</h2>
+          <span class="text-sm font-bold text-red-600" x-text="'$' + fmt(cuentasPorCobrar.total_saldo_pendiente)"></span>
+        </div>
+        <template x-if="(cuentasPorCobrar.contratos||[]).length === 0">
+          <div class="text-gray-400 text-sm py-4 text-center">No hay saldos pendientes de cobro. 🎉</div>
+        </template>
+        <div class="overflow-x-auto max-h-96 overflow-y-auto" x-show="(cuentasPorCobrar.contratos||[]).length > 0">
+          <table class="w-full text-sm">
+            <thead class="sticky top-0 bg-white">
+              <tr class="text-left text-gray-400 text-xs border-b">
+                <th class="pb-2">Cliente</th>
+                <th class="pb-2">Contrato</th>
+                <th class="pb-2 text-right">Pendiente</th>
+                <th class="pb-2 text-center">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="d in (cuentasPorCobrar.contratos||[])" :key="d.contrato_id">
+                <tr class="border-b last:border-0">
+                  <td class="py-2">
+                    <a :href="'/contratos/' + d.contrato_id" class="font-medium text-gray-700 hover:text-orange-600" x-text="d.cliente"></a>
+                  </td>
+                  <td class="py-2 text-orange-600 font-medium" x-text="d.folio"></td>
+                  <td class="py-2 text-right font-bold text-red-600" x-text="'$' + fmt(d.saldo_pendiente)"></td>
+                  <td class="py-2 text-center">
                     <span class="px-2 py-0.5 rounded-full text-xs font-medium"
-                          :class="m.ultimo_movimiento.tipo === 'entrega' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'"
-                          x-text="m.ultimo_movimiento.tipo === 'entrega' ? 'Entrega' : 'Devolución'"></span>
-                    <span class="text-gray-400 ml-1" x-text="m.ultimo_movimiento.fecha"></span>
-                  </span>
-                </template>
-                <span x-show="!m.ultimo_movimiento" class="text-gray-300">Sin notas de remisión</span>
-              </td>
-              <td class="py-2 text-right">
-                <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
-                      :class="m.vencido ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'"
-                      x-text="m.dias_en_campo + ' día(s)' + (m.vencido ? ' · VENCIDO' : '')"></span>
-              </td>
+                          :class="d.estado_pago === 'parcial' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'"
+                          x-text="d.estado_pago === 'parcial' ? 'PARCIAL' : 'PENDIENTE'"></span>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Estado de movimientos por cliente -->
+    <div class="card">
+      <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+        <h2 class="font-semibold text-gray-700">Estado de movimientos por cliente</h2>
+        <input type="text" x-model="buscaMovimiento" placeholder="Buscar cliente o material…"
+               class="input text-sm py-1 max-w-xs">
+      </div>
+      <template x-if="estadoMovimientos.length === 0">
+        <div class="text-gray-400 text-sm py-4 text-center">No hay material pendiente de devolución en este momento.</div>
+      </template>
+      <div class="overflow-x-auto" x-show="estadoMovimientos.length > 0">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-gray-400 text-xs border-b">
+              <th class="pb-2">Cliente</th>
+              <th class="pb-2">Contrato</th>
+              <th class="pb-2">Material</th>
+              <th class="pb-2 text-center">Pendiente</th>
+              <th class="pb-2">Último movimiento</th>
+              <th class="pb-2 text-right">Días en campo</th>
             </tr>
-          </template>
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            <template x-for="m in movimientosFiltrados()" :key="m.contrato_id + '-' + m.material">
+              <tr class="border-b last:border-0">
+                <td class="py-2">
+                  <a :href="'/contratos/' + m.contrato_id" class="font-medium text-gray-700 hover:text-orange-600" x-text="m.cliente"></a>
+                </td>
+                <td class="py-2 text-orange-600 font-medium" x-text="m.contrato_folio"></td>
+                <td class="py-2" x-text="m.material"></td>
+                <td class="py-2 text-center font-bold text-orange-600" x-text="m.cantidad_pendiente"></td>
+                <td class="py-2 text-xs">
+                  <template x-if="m.ultimo_movimiento">
+                    <span>
+                      <span class="px-2 py-0.5 rounded-full text-xs font-medium"
+                            :class="m.ultimo_movimiento.tipo === 'entrega' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'"
+                            x-text="m.ultimo_movimiento.tipo === 'entrega' ? 'Entrega' : 'Devolución'"></span>
+                      <span class="text-gray-400 ml-1" x-text="m.ultimo_movimiento.fecha"></span>
+                    </span>
+                  </template>
+                  <span x-show="!m.ultimo_movimiento" class="text-gray-300">Sin notas de remisión</span>
+                </td>
+                <td class="py-2 text-right">
+                  <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
+                        :class="m.vencido ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'"
+                        x-text="m.dias_en_campo + ' día(s)' + (m.vencido ? ' · VENCIDO' : '')"></span>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 
-  <!-- Corte de caja semanal (PDF) -->
-  <div class="card mb-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="font-semibold text-gray-700">Corte de caja semanal</h2>
-        <p class="text-gray-400 text-xs mt-0.5">PDF con total cobrado por método de pago, detalle de pagos y espacio de firma.</p>
+  <!-- ══ SECCIÓN: MATERIALES ════════════════════════════════════════════════ -->
+  <div x-show="activeTab === 'materiales'">
+    <div class="card mb-5">
+      <h2 class="font-semibold text-gray-700 mb-3">Materiales más rentados (histórico, top 10 por ingreso)</h2>
+      <div class="h-80"><canvas x-ref="cvMaterialesRentados"></canvas></div>
+    </div>
+    <div class="card">
+      <h2 class="font-semibold text-gray-700 mb-3">Detalle materiales más rentados</h2>
+      <template x-if="materialesMasRentados.length === 0">
+        <div class="text-gray-400 text-sm py-4 text-center">Sin datos todavía.</div>
+      </template>
+      <div class="overflow-x-auto" x-show="materialesMasRentados.length > 0">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-gray-400 text-xs border-b">
+              <th class="pb-2">Material</th>
+              <th class="pb-2 text-center">Veces rentado</th>
+              <th class="pb-2 text-center">Cantidad total</th>
+              <th class="pb-2 text-right">Ingreso generado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="(m, i) in materialesMasRentados.slice(0, 20)" :key="m.material_id">
+              <tr class="border-b last:border-0">
+                <td class="py-2">
+                  <span class="text-gray-300 mr-1" x-text="(i+1) + '.'"></span>
+                  <span class="font-medium" x-text="m.material"></span>
+                </td>
+                <td class="py-2 text-center" x-text="m.veces_rentado"></td>
+                <td class="py-2 text-center" x-text="m.cantidad_total"></td>
+                <td class="py-2 text-right font-semibold text-orange-600" x-text="'$' + fmt(m.ingreso_generado)"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
       </div>
-      <div class="flex items-center gap-2">
-        <input type="date" x-model="corteFecha" class="input text-sm py-1">
-        <button @click="descargarCorteCaja()"
-          class="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition">
-          📄 Descargar corte
+    </div>
+  </div>
+
+  <!-- ══ SECCIÓN: FACTURACIÓN ═══════════════════════════════════════════════ -->
+  <div x-show="activeTab === 'facturacion'">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+      <div class="card">
+        <h2 class="font-semibold text-gray-700 mb-3">Con factura vs. cliente mostrador (periodo seleccionado en Ingresos)</h2>
+        <div class="h-64"><canvas x-ref="cvFacturacion"></canvas></div>
+      </div>
+      <div class="card">
+        <h2 class="font-semibold text-gray-700 mb-3">Contratos del periodo</h2>
+        <template x-if="(facturacion.contratos||[]).length === 0">
+          <div class="text-gray-400 text-sm py-4 text-center">Sin contratos en este periodo.</div>
+        </template>
+        <div class="overflow-x-auto max-h-72 overflow-y-auto" x-show="(facturacion.contratos||[]).length > 0">
+          <table class="w-full text-sm">
+            <thead class="sticky top-0 bg-white">
+              <tr class="text-left text-gray-400 text-xs border-b">
+                <th class="pb-2">Folio</th>
+                <th class="pb-2">Cliente</th>
+                <th class="pb-2 text-right">Total</th>
+                <th class="pb-2 text-center">Tipo</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="c in (facturacion.contratos||[])" :key="c.id">
+                <tr class="border-b last:border-0">
+                  <td class="py-2 text-orange-600 font-medium" x-text="c.folio"></td>
+                  <td class="py-2" x-text="c.cliente"></td>
+                  <td class="py-2 text-right" x-text="'$' + fmt(c.total_con_iva)"></td>
+                  <td class="py-2 text-center">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-medium"
+                          :class="c.con_factura ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'"
+                          x-text="c.con_factura ? '🧾 Factura' : '🛒 Mostrador'"></span>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SECCIÓN: GASTOS ═════════════════════════════════════════════════════ -->
+  <div x-show="activeTab === 'gastos'">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+      <div class="card">
+        <h2 class="font-semibold text-gray-700 mb-3">Gastos por categoría (periodo seleccionado en Ingresos)</h2>
+        <div class="h-64"><canvas x-ref="cvGastosCategoria"></canvas></div>
+      </div>
+      <div class="card flex flex-col justify-center items-center text-center">
+        <div class="text-gray-400 text-xs mb-1">Total de gastos en el periodo</div>
+        <div class="text-3xl font-bold text-red-600 mb-4" x-text="'$' + fmt(periodo.total_gastos)"></div>
+        <button @click="abrirGasto()"
+          class="bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">
+          + Agregar gasto
         </button>
       </div>
     </div>
-  </div>
 
-  <!-- Cuentas por cobrar -->
-  <div class="card mb-5">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-semibold text-gray-700">Cuentas por cobrar</h2>
-      <span class="text-sm font-bold text-red-600" x-text="'$' + fmt(cuentasPorCobrar.total_saldo_pendiente)"></span>
-    </div>
-    <template x-if="(cuentasPorCobrar.contratos||[]).length === 0">
-      <div class="text-gray-400 text-sm py-4 text-center">No hay saldos pendientes de cobro. 🎉</div>
-    </template>
-    <div class="overflow-x-auto" x-show="(cuentasPorCobrar.contratos||[]).length > 0">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="text-left text-gray-400 text-xs border-b">
-            <th class="pb-2">Cliente</th>
-            <th class="pb-2">Contrato</th>
-            <th class="pb-2 text-center">Días</th>
-            <th class="pb-2 text-right">Devengado</th>
-            <th class="pb-2 text-right">Pagado</th>
-            <th class="pb-2 text-right">Pendiente</th>
-            <th class="pb-2 text-center">Estado</th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="d in (cuentasPorCobrar.contratos||[])" :key="d.contrato_id">
-            <tr class="border-b last:border-0">
-              <td class="py-2">
-                <a :href="'/contratos/' + d.contrato_id" class="font-medium text-gray-700 hover:text-orange-600" x-text="d.cliente"></a>
-              </td>
-              <td class="py-2 text-orange-600 font-medium" x-text="d.folio"></td>
-              <td class="py-2 text-center text-gray-500" x-text="d.dias_devengados"></td>
-              <td class="py-2 text-right" x-text="'$' + fmt(d.monto_devengado)"></td>
-              <td class="py-2 text-right text-green-600" x-text="'$' + fmt(d.total_pagado)"></td>
-              <td class="py-2 text-right font-bold text-red-600" x-text="'$' + fmt(d.saldo_pendiente)"></td>
-              <td class="py-2 text-center">
-                <span class="px-2 py-0.5 rounded-full text-xs font-medium"
-                      :class="d.estado_pago === 'parcial' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'"
-                      x-text="d.estado_pago === 'parcial' ? 'PARCIAL' : 'PENDIENTE'"></span>
-              </td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- Materiales más rentados -->
-  <div class="card mb-5">
-    <h2 class="font-semibold text-gray-700 mb-3">Materiales más rentados (histórico)</h2>
-    <template x-if="materialesMasRentados.length === 0">
-      <div class="text-gray-400 text-sm py-4 text-center">Sin datos todavía.</div>
-    </template>
-    <div class="overflow-x-auto" x-show="materialesMasRentados.length > 0">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="text-left text-gray-400 text-xs border-b">
-            <th class="pb-2">Material</th>
-            <th class="pb-2 text-center">Veces rentado</th>
-            <th class="pb-2 text-center">Cantidad total</th>
-            <th class="pb-2 text-right">Ingreso generado</th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="(m, i) in materialesMasRentados.slice(0, 10)" :key="m.material_id">
-            <tr class="border-b last:border-0">
-              <td class="py-2">
-                <span class="text-gray-300 mr-1" x-text="(i+1) + '.'"></span>
-                <span class="font-medium" x-text="m.material"></span>
-              </td>
-              <td class="py-2 text-center" x-text="m.veces_rentado"></td>
-              <td class="py-2 text-center" x-text="m.cantidad_total"></td>
-              <td class="py-2 text-right font-semibold text-orange-600" x-text="'$' + fmt(m.ingreso_generado)"></td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- Ingresos por mes (tendencia histórica) -->
-  <div class="card mb-5">
-    <h2 class="font-semibold text-gray-700 mb-3">Ingresos por mes (últimos 6 meses)</h2>
-    <div class="flex items-end gap-3 h-40">
-      <template x-for="m in ingresosPorMes" :key="m.mes">
-        <div class="flex-1 flex flex-col items-center justify-end h-full">
-          <div class="text-xs text-gray-500 mb-1" x-text="'$' + fmt(m.ingreso)"></div>
-          <div class="w-full bg-orange-400 rounded-t-md transition-all"
-               :style="'height:' + barAltura(m.ingreso) + '%'"></div>
-          <div class="text-xs text-gray-400 mt-1" x-text="m.mes"></div>
-        </div>
+    <div class="card">
+      <h2 class="font-semibold text-gray-700 mb-3">Detalle de gastos</h2>
+      <template x-if="(periodo.gastos||[]).length === 0">
+        <div class="text-gray-400 text-sm py-4 text-center">No hay gastos registrados en este periodo.</div>
       </template>
-    </div>
-  </div>
-
-  <!-- Detalle pagos del periodo -->
-  <div class="card mb-5" x-show="(periodo.pagos||[]).length > 0">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-semibold text-gray-700">Pagos del periodo</h2>
-      <span class="text-xs text-gray-400" x-text="(periodo.pagos||[]).length + ' pagos'"></span>
-    </div>
-    <div class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="text-left text-gray-400 text-xs border-b">
-            <th class="pb-2">Folio</th>
-            <th class="pb-2">Fecha</th>
-            <th class="pb-2">Contrato</th>
-            <th class="pb-2">Cliente</th>
-            <th class="pb-2">Método</th>
-            <th class="pb-2 text-right">Monto</th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="p in (periodo.pagos||[])" :key="p.folio">
-            <tr class="border-b last:border-0">
-              <td class="py-2 text-gray-400 text-xs" x-text="p.folio"></td>
-              <td class="py-2 text-xs" x-text="p.fecha"></td>
-              <td class="py-2 font-medium text-orange-600 text-xs" x-text="p.contrato"></td>
-              <td class="py-2 text-xs" x-text="p.cliente"></td>
-              <td class="py-2 text-xs">
-                <span class="px-2 py-0.5 bg-gray-100 rounded-full" x-text="p.metodo"></span>
-              </td>
-              <td class="py-2 text-right font-semibold text-green-700" x-text="'$' + fmt(p.monto)"></td>
+      <div class="overflow-x-auto" x-show="(periodo.gastos||[]).length > 0">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-gray-400 text-xs border-b">
+              <th class="pb-2">Fecha</th>
+              <th class="pb-2">Concepto</th>
+              <th class="pb-2">Categoría</th>
+              <th class="pb-2 text-right">Monto</th>
+              <th class="pb-2"></th>
             </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- Gastos -->
-  <div class="card">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-semibold text-gray-700">Gastos del periodo</h2>
-      <button @click="abrirGasto()"
-        class="bg-orange-500 hover:bg-orange-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition">
-        + Agregar gasto
-      </button>
-    </div>
-
-    <template x-if="(periodo.gastos||[]).length === 0">
-      <div class="text-gray-400 text-sm py-4 text-center">No hay gastos registrados en este periodo.</div>
-    </template>
-
-    <div class="overflow-x-auto" x-show="(periodo.gastos||[]).length > 0">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="text-left text-gray-400 text-xs border-b">
-            <th class="pb-2">Fecha</th>
-            <th class="pb-2">Concepto</th>
-            <th class="pb-2">Categoría</th>
-            <th class="pb-2 text-right">Monto</th>
-            <th class="pb-2"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="g in (periodo.gastos||[])" :key="g.id">
-            <tr class="border-b last:border-0">
-              <td class="py-2 text-xs text-gray-500" x-text="g.fecha"></td>
-              <td class="py-2" x-text="g.concepto"></td>
-              <td class="py-2">
-                <span class="px-2 py-0.5 rounded-full text-xs"
-                  :class="{
-                    'bg-blue-100 text-blue-700': g.categoria === 'salarios',
-                    'bg-yellow-100 text-yellow-700': g.categoria === 'combustible',
-                    'bg-purple-100 text-purple-700': g.categoria === 'mantenimiento',
-                    'bg-green-100 text-green-700': g.categoria === 'transporte',
-                    'bg-orange-100 text-orange-700': g.categoria === 'renta',
-                    'bg-pink-100 text-pink-700': g.categoria === 'servicios',
-                    'bg-gray-100 text-gray-600': g.categoria === 'otros',
-                  }"
-                  x-text="g.categoria"></span>
-              </td>
-              <td class="py-2 text-right font-semibold text-red-600" x-text="'$' + fmt(g.monto)"></td>
-              <td class="py-2 text-right">
-                <button @click="editarGasto(g)" class="text-xs text-gray-400 hover:text-orange-500 mr-2">✏</button>
-                <button @click="eliminarGasto(g.id)" class="text-xs text-gray-400 hover:text-red-500">✕</button>
-              </td>
+          </thead>
+          <tbody>
+            <template x-for="g in (periodo.gastos||[])" :key="g.id">
+              <tr class="border-b last:border-0">
+                <td class="py-2 text-xs text-gray-500" x-text="g.fecha"></td>
+                <td class="py-2" x-text="g.concepto"></td>
+                <td class="py-2">
+                  <span class="px-2 py-0.5 rounded-full text-xs"
+                    :class="{
+                      'bg-blue-100 text-blue-700': g.categoria === 'salarios',
+                      'bg-yellow-100 text-yellow-700': g.categoria === 'combustible',
+                      'bg-purple-100 text-purple-700': g.categoria === 'mantenimiento',
+                      'bg-green-100 text-green-700': g.categoria === 'transporte',
+                      'bg-orange-100 text-orange-700': g.categoria === 'renta',
+                      'bg-pink-100 text-pink-700': g.categoria === 'servicios',
+                      'bg-gray-100 text-gray-600': g.categoria === 'otros',
+                    }"
+                    x-text="g.categoria"></span>
+                </td>
+                <td class="py-2 text-right font-semibold text-red-600" x-text="'$' + fmt(g.monto)"></td>
+                <td class="py-2 text-right">
+                  <button @click="editarGasto(g)" class="text-xs text-gray-400 hover:text-orange-500 mr-2">✏</button>
+                  <button @click="eliminarGasto(g.id)" class="text-xs text-gray-400 hover:text-red-500">✕</button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+          <tfoot>
+            <tr class="border-t">
+              <td colspan="3" class="pt-2 font-semibold text-gray-700">Total gastos</td>
+              <td class="pt-2 text-right font-bold text-red-600" x-text="'$' + fmt(periodo.total_gastos)"></td>
+              <td></td>
             </tr>
-          </template>
-        </tbody>
-        <tfoot>
-          <tr class="border-t">
-            <td colspan="3" class="pt-2 font-semibold text-gray-700">Total gastos</td>
-            <td class="pt-2 text-right font-bold text-red-600" x-text="'$' + fmt(periodo.total_gastos)"></td>
-            <td></td>
-          </tr>
-        </tfoot>
-      </table>
+          </tfoot>
+        </table>
+      </div>
     </div>
   </div>
 
   <!-- Modal gasto -->
-  <div x-show="modalGasto.abierto" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4" style="display:none">
+  <div x-show="modalGasto.abierto" x-cloak class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4">
     <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6" @click.outside="modalGasto.abierto = false">
       <h3 class="font-bold text-gray-800 mb-4" x-text="modalGasto.id ? 'Editar gasto' : 'Agregar gasto'"></h3>
       <div class="space-y-3">
@@ -554,9 +564,22 @@ function reportesPage() {
   const hoy = new Date().toISOString().slice(0, 10);
   const primerDiaMes = hoy.slice(0, 7) + '-01';
 
+  // Instancias de Chart.js guardadas fuera del estado reactivo de Alpine
+  // (un Chart.js no debe envolverse en un Proxy).
+  const charts = {};
+  const PALETA = ['#f97316', '#3b82f6', '#10b981', '#a855f7', '#ef4444', '#eab308', '#06b6d4', '#ec4899'];
+
+  function hacerChart(key, ref, config) {
+    if (!ref) return null;
+    if (charts[key]) charts[key].destroy();
+    charts[key] = new Chart(ref, config);
+    return charts[key];
+  }
+
   return {
     resumen: {},
     porVencer: [],
+    diasPorVencer: 3,
     alertasDevolucion: [],
     materialesEnObra: [],
     estadoMovimientos: [],
@@ -567,9 +590,19 @@ function reportesPage() {
     ingresosPorMes: [],
     periodo: {},
     facturacion: {},
+    filtroMetodoPago: '',
     selPeriodo: 'mes',
     rangoIni: primerDiaMes,
     rangoFin: hoy,
+    activeTab: 'resumen',
+    tabs: [
+      { key: 'resumen', label: 'Resumen', icono: '📊' },
+      { key: 'ingresos', label: 'Ingresos y pagos', icono: '💰' },
+      { key: 'cobranza', label: 'Cobranza y vencidos', icono: '⏰', badge: null },
+      { key: 'materiales', label: 'Materiales', icono: '🏗' },
+      { key: 'facturacion', label: 'Facturación', icono: '🧾' },
+      { key: 'gastos', label: 'Gastos', icono: '📉' },
+    ],
     periodos: [
       { key: 'hoy', label: 'Hoy' },
       { key: 'semana', label: 'Esta semana' },
@@ -583,9 +616,12 @@ function reportesPage() {
     },
 
     async init() {
+      // El badge de "vencidos" en la pestaña Cobranza se calcula sobre porVencer.
+      this.tabs.find(t => t.key === 'cobranza').badge = () => this.porVencer.filter(c => c.vencido).length;
+
       await Promise.all([
         fetch('/api/reportes/resumen').then(r => r.json()).then(d => this.resumen = d),
-        fetch('/api/reportes/contratos-por-vencer?dias=3').then(r => r.json()).then(d => this.porVencer = d),
+        this.cargarPorVencer(),
         fetch('/api/reportes/alertas-devolucion').then(r => r.json()).then(d => this.alertasDevolucion = d),
         fetch('/api/reportes/materiales-en-obra').then(r => r.json()).then(d => this.materialesEnObra = d),
         fetch('/api/reportes/estado-movimientos').then(r => r.json()).then(d => this.estadoMovimientos = d),
@@ -594,6 +630,16 @@ function reportesPage() {
         fetch('/api/reportes/ingresos-por-mes?meses=6').then(r => r.json()).then(d => this.ingresosPorMes = d),
         this.cargarPeriodo(),
       ]);
+      // Solo se renderizan de una vez las gráficas de la pestaña visible
+      // (resumen); las demás se crean la primera vez que se abren, para que
+      // Chart.js nunca intente dibujar sobre un canvas oculto (0x0) — ver
+      // cambiarTab().
+      this.$nextTick(() => this.renderChartIngresosMes());
+    },
+
+    async cargarPorVencer() {
+      this.porVencer = await fetch(`/api/reportes/contratos-por-vencer?dias=${this.diasPorVencer}`).then(r => r.json());
+      if (this.activeTab === 'cobranza') this.$nextTick(() => this.renderChartVencidos());
     },
 
     async cargarPeriodo() {
@@ -607,6 +653,15 @@ function reportesPage() {
       ]);
       this.periodo = periodo;
       this.facturacion = facturacion;
+      this.filtroMetodoPago = '';
+      // El selector de periodo solo vive en la pestaña "Ingresos y pagos", así
+      // que solo esas gráficas se refrescan aquí; Facturación y Gastos usan
+      // estos mismos datos pero se vuelven a dibujar solas al abrir su pestaña
+      // (cambiarTab), para no dibujar sobre un canvas oculto.
+      this.$nextTick(() => {
+        this.renderChartTendencia();
+        this.renderChartMetodos();
+      });
     },
 
     fmt(v) { return Number(v || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
@@ -619,28 +674,151 @@ function reportesPage() {
       );
     },
 
-    barAltura(valor) {
-      const max = Math.max(...this.ingresosPorMes.map(m => m.ingreso), 1);
-      return Math.max((valor / max) * 100, 2);
+    pagosFiltrados() {
+      const todos = this.periodo.pagos || [];
+      if (!this.filtroMetodoPago) return todos;
+      return todos.filter(p => p.metodo === this.filtroMetodoPago);
     },
 
-    barAlturaSem(valor) {
-      const sems = this.periodo.tendencia_semanas || [];
-      const max = Math.max(...sems.map(s => s.cobrado), 1);
-      return Math.max((valor / max) * 100, 2);
+    cambiarTab(key) {
+      this.activeTab = key;
+      // Cada gráfica se (re)crea justo cuando su pestaña se vuelve visible,
+      // nunca antes — un Chart.js creado sobre un canvas oculto (0x0, de una
+      // pestaña con x-show en false) se queda en blanco aunque luego se le
+      // llame .resize(), así que la forma segura es dibujarlo de nuevo con
+      // los datos más recientes cada vez que se abre su pestaña.
+      const porPestania = {
+        resumen: () => this.renderChartIngresosMes(),
+        ingresos: () => { this.renderChartTendencia(); this.renderChartMetodos(); },
+        cobranza: () => this.renderChartVencidos(),
+        materiales: () => this.renderChartMaterialesRentados(),
+        facturacion: () => this.renderChartFacturacion(),
+        gastos: () => this.renderChartGastosCategoria(),
+      };
+      this.$nextTick(() => (porPestania[key] || (() => {}))());
     },
 
-    pctMetodo(monto) {
-      const total = this.periodo.total_cobrado || 1;
-      return Math.round((monto / total) * 100);
+    renderChartIngresosMes() {
+      hacerChart('cvIngresosMes', this.$refs.cvIngresosMes, {
+        type: 'bar',
+        data: {
+          labels: this.ingresosPorMes.map(m => m.mes),
+          datasets: [{ label: 'Ingreso', data: this.ingresosPorMes.map(m => m.ingreso), backgroundColor: '#f97316', borderRadius: 6 }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => '$' + this.fmt(ctx.parsed.y) } } },
+          scales: { y: { beginAtZero: true, ticks: { callback: (v) => '$' + Number(v).toLocaleString('es-MX') } } },
+        },
+      });
     },
 
-    pctFacturacion(grupo) {
+    renderChartTendencia() {
+      const sem = this.periodo.tendencia_semanas || [];
+      hacerChart('cvTendencia', this.$refs.cvTendencia, {
+        type: 'line',
+        data: {
+          labels: sem.map(s => s.semana.slice(5)),
+          datasets: [{
+            label: 'Cobrado', data: sem.map(s => s.cobrado),
+            borderColor: '#f97316', backgroundColor: 'rgba(249,115,22,0.12)',
+            fill: true, tension: 0.3, pointBackgroundColor: '#f97316',
+          }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => '$' + this.fmt(ctx.parsed.y) } } },
+          scales: { y: { beginAtZero: true, ticks: { callback: (v) => '$' + Number(v).toLocaleString('es-MX') } } },
+        },
+      });
+    },
+
+    renderChartMetodos() {
+      const metodos = this.periodo.metodos_pago || [];
+      hacerChart('cvMetodos', this.$refs.cvMetodos, {
+        type: 'doughnut',
+        data: {
+          labels: metodos.map(m => m.metodo),
+          datasets: [{ data: metodos.map(m => m.monto), backgroundColor: PALETA }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' },
+            tooltip: { callbacks: { label: (ctx) => ctx.label + ': $' + this.fmt(ctx.parsed) } },
+          },
+        },
+      });
+    },
+
+    renderChartVencidos() {
+      const vencidos = this.porVencer.filter(c => c.vencido).length;
+      const hoyN = this.porVencer.filter(c => !c.vencido && c.dias_restantes === 0).length;
+      const proximos = this.porVencer.filter(c => !c.vencido && c.dias_restantes > 0).length;
+      hacerChart('cvVencidos', this.$refs.cvVencidos, {
+        type: 'doughnut',
+        data: {
+          labels: ['Vencidos', 'Vencen hoy', 'Próximos'],
+          datasets: [{ data: [vencidos, hoyN, proximos], backgroundColor: ['#ef4444', '#eab308', '#3b82f6'] }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } },
+        },
+      });
+    },
+
+    renderChartMaterialesRentados() {
+      const top = this.materialesMasRentados.slice(0, 10);
+      hacerChart('cvMaterialesRentados', this.$refs.cvMaterialesRentados, {
+        type: 'bar',
+        data: {
+          labels: top.map(m => m.material),
+          datasets: [{ label: 'Ingreso generado', data: top.map(m => m.ingreso_generado), backgroundColor: '#f97316', borderRadius: 6 }],
+        },
+        options: {
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => '$' + this.fmt(ctx.parsed.x) } } },
+          scales: { x: { beginAtZero: true, ticks: { callback: (v) => '$' + Number(v).toLocaleString('es-MX') } } },
+        },
+      });
+    },
+
+    renderChartFacturacion() {
       const cf = this.facturacion.con_factura ? this.facturacion.con_factura.total : 0;
       const sf = this.facturacion.sin_factura ? this.facturacion.sin_factura.total : 0;
-      const total = (cf + sf) || 1;
-      const monto = grupo === 'con_factura' ? cf : sf;
-      return Math.max(Math.round((monto / total) * 100), 2);
+      hacerChart('cvFacturacion', this.$refs.cvFacturacion, {
+        type: 'doughnut',
+        data: {
+          labels: ['Con factura', 'Cliente mostrador'],
+          datasets: [{ data: [cf, sf], backgroundColor: ['#3b82f6', '#9ca3af'] }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' },
+            tooltip: { callbacks: { label: (ctx) => ctx.label + ': $' + this.fmt(ctx.parsed) } },
+          },
+        },
+      });
+    },
+
+    renderChartGastosCategoria() {
+      const gastos = this.periodo.gastos || [];
+      const porCat = {};
+      gastos.forEach(g => { porCat[g.categoria] = (porCat[g.categoria] || 0) + g.monto; });
+      const labels = Object.keys(porCat);
+      hacerChart('cvGastosCategoria', this.$refs.cvGastosCategoria, {
+        type: 'pie',
+        data: { labels, datasets: [{ data: labels.map(k => porCat[k]), backgroundColor: PALETA }] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' },
+            tooltip: { callbacks: { label: (ctx) => ctx.label + ': $' + this.fmt(ctx.parsed) } },
+          },
+        },
+      });
     },
 
     exportarExcel() {
