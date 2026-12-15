@@ -10,3 +10,4 @@ else:
     db.delete(g)
     db.commit()
     print(f"=== Gasto id=7 'AGUINALDOS' ($7755.42) eliminado correctamente ===")
+# ping 1797372413
