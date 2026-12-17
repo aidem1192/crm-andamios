@@ -2,7 +2,7 @@
 produccion y extrae el texto de las celdas clave para confirmar que el
 total (ya corregido para multiplicar por dias) se ve bien, sin necesidad
 de red saliente (se ejecuta dentro del propio contenedor)."""
-from app.database import SessionLocal, Contrato
+from app.database import SessionLocal, Contrato  # run
 from app.services.generar_contrato import generar_contrato
 from docx import Document
 
