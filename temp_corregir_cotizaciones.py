@@ -1,7 +1,7 @@
 """Script temporal (un solo uso): corrige cotizaciones existentes cuyo
 total sumaba el IVA aparte del precio neto. No toca subtotal ni
 descuento_monto (correctos); solo total e iva."""
-from app.database import SessionLocal, Cotizacion
+from app.database import SessionLocal, Cotizacion  # run
 
 IVA_PCT = 0.16
 
