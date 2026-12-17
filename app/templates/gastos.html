@@ -122,6 +122,8 @@
             <td class="py-3 flex items-center gap-2 justify-end">
               <a x-show="!g.grupo_id" :href="'/api/gastos/' + g.id + '/gasto-papel'" target="_blank"
                  class="text-orange-600 hover:underline text-xs font-medium whitespace-nowrap">📋 Cheque póliza</a>
+              <button x-show="esAdmin" @click="abrirModalEditar(g)"
+                      class="text-gray-300 hover:text-orange-500 transition text-base leading-none">✏️</button>
               <button x-show="esAdmin" @click="confirmarEliminar(g)"
                       class="text-gray-300 hover:text-red-500 transition text-lg leading-none">🗑</button>
             </td>
@@ -217,7 +219,7 @@
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md">
 
       <div class="flex items-center justify-between px-6 pt-5 pb-4 border-b border-gray-100">
-        <h2 class="text-lg font-bold text-gray-800">Registrar Gasto</h2>
+        <h2 class="text-lg font-bold text-gray-800" x-text="modal.id ? 'Editar Gasto' : 'Registrar Gasto'"></h2>
         <button @click="modal.abierto=false" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
       </div>
 
@@ -325,7 +327,7 @@
         <div class="flex gap-3 pt-1">
           <button type="button" @click="modal.abierto=false" class="btn-secondary flex-1">Cancelar</button>
           <button type="submit" :disabled="modal.guardando" class="btn-primary flex-1">
-            <span x-show="!modal.guardando">Guardar Gasto</span>
+            <span x-show="!modal.guardando" x-text="modal.id ? 'Guardar cambios' : 'Guardar Gasto'"></span>
             <span x-show="modal.guardando">Guardando…</span>
           </button>
         </div>
@@ -391,7 +393,7 @@ function gastosApp() {
     ],
 
     modal: {
-      abierto:false, fecha: new Date().toISOString().slice(0,10),
+      abierto:false, id:null, fecha: new Date().toISOString().slice(0,10),
       concepto:'', monto:'', categoria:'otros', metodo_pago:'efectivo',
       referencia:'', notas:'', error:'', guardando:false,
       a_quien_se_le_pago:'', quien_recibe:'', mismoQuienRecibe:true, factura_no:'',
@@ -506,10 +508,22 @@ function gastosApp() {
 
     abrirModal() {
       this.modal = {
-        abierto:true, fecha: new Date().toISOString().slice(0,10),
+        abierto:true, id:null, fecha: new Date().toISOString().slice(0,10),
         concepto:'', monto:'', categoria:'otros', metodo_pago:'efectivo',
         referencia:'', notas:'', error:'', guardando:false,
         a_quien_se_le_pago:'', quien_recibe:'', mismoQuienRecibe:true, factura_no:'',
+      };
+    },
+
+    abrirModalEditar(g) {
+      const mismo = !g.quien_recibe || g.quien_recibe === g.a_quien_se_le_pago;
+      this.modal = {
+        abierto:true, id:g.id, fecha:g.fecha,
+        concepto:g.concepto, monto:g.monto, categoria:g.categoria, metodo_pago:g.metodo_pago,
+        referencia:g.referencia || '', notas:g.notas || '', error:'', guardando:false,
+        a_quien_se_le_pago:g.a_quien_se_le_pago || '',
+        quien_recibe: mismo ? '' : g.quien_recibe,
+        mismoQuienRecibe: mismo, factura_no:g.factura_no || '',
       };
     },
 
@@ -519,8 +533,10 @@ function gastosApp() {
       if (!this.modal.a_quien_se_le_pago.trim()) { this.modal.error='Falta indicar a quién se le pagó.'; return; }
       this.modal.guardando=true; this.modal.error='';
       try {
-        const r = await fetch('/api/gastos', {
-          method:'POST', headers:{'Content-Type':'application/json'},
+        const url = this.modal.id ? '/api/gastos/' + this.modal.id : '/api/gastos';
+        const method = this.modal.id ? 'PUT' : 'POST';
+        const r = await fetch(url, {
+          method, headers:{'Content-Type':'application/json'},
           body: JSON.stringify({
             fecha: this.modal.fecha, concepto: this.modal.concepto,
             monto: this.modal.monto, categoria: this.modal.categoria,
@@ -534,8 +550,9 @@ function gastosApp() {
         });
         const d = await r.json();
         if (!r.ok) { this.modal.error = d.detail||'Error al guardar.'; return; }
+        const esNuevo = !this.modal.id;
         this.modal.abierto = false;
-        this.gastoRecienCreado = { id: d.id };
+        if (esNuevo) this.gastoRecienCreado = { id: d.id };
         await this.init();
       } catch(e) {
         this.modal.error = 'Error de conexión.';

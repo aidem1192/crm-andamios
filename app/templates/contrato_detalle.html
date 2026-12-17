@@ -612,9 +612,13 @@
             <span class="text-orange-600" x-text="'$' + Number(c.total_con_iva).toFixed(2)"></span>
           </div>
           <div class="text-xs text-gray-400 italic mt-1" x-text="c.importe_letra"></div>
-          <div class="pt-1">
+          <div class="pt-1 flex items-center gap-2 flex-wrap">
             <span x-show="!c.con_factura" class="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">🛒 Cliente mostrador</span>
             <span x-show="c.con_factura" class="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">🧾 Con factura</span>
+            <button x-show="!c.con_factura" @click="marcarConFactura()" :disabled="marcandoFactura"
+                    class="text-xs font-semibold text-orange-600 hover:text-orange-700 underline disabled:opacity-40">
+              Solicitar factura
+            </button>
           </div>
         </div>
       </div>
@@ -975,6 +979,7 @@ function contratoDetalle(id) {
       guardando: false,
     },
     modalCancelar: { abierto: false, motivo: '', password: '', error: '', guardando: false, solicitudEnviada: false },
+    marcandoFactura: false,
     modalProgramar: { abierto: false, tipo: 'entrega', fecha: '', hora: '', notas: '', guardando: false, error: '', eventoExistente: null },
     modalCargoExtra: { abierto: false, concepto: '', monto: '', tipo: 'danio', error: '', guardando: false },
     modalDevolucion: {
@@ -1335,6 +1340,21 @@ function contratoDetalle(id) {
         this.modalAgregarMaterial.error = e.message;
       } finally {
         this.modalAgregarMaterial.guardando = false;
+      }
+    },
+
+    async marcarConFactura() {
+      if (this.marcandoFactura || this.c.con_factura) return;
+      this.marcandoFactura = true;
+      try {
+        const res = await fetch(`/api/contratos/${id}/marcar-con-factura`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Error al solicitar factura');
+        this.c.con_factura = true;
+      } catch(e) {
+        alert(e.message);
+      } finally {
+        this.marcandoFactura = false;
       }
     },
 

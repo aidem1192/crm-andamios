@@ -62,6 +62,32 @@ def crear(data: GastoIn, request: Request, db: Session = Depends(get_db)):
     return _dict(g)
 
 
+@router.put("/{gasto_id}")
+def actualizar(gasto_id: int, data: GastoIn, request: Request,
+               db: Session = Depends(get_db), _=Depends(require_admin)):
+    g = db.query(Gasto).filter(Gasto.id == gasto_id).first()
+    if not g:
+        raise HTTPException(404, "Gasto no encontrado")
+    if data.monto <= 0:
+        raise HTTPException(400, "El monto debe ser mayor a cero")
+    if not data.a_quien_se_le_pago.strip():
+        raise HTTPException(400, "Falta indicar a quién se le pagó")
+    g.fecha = data.fecha
+    g.concepto = data.concepto
+    g.monto = data.monto
+    g.categoria = data.categoria
+    g.metodo_pago = data.metodo_pago
+    g.referencia = data.referencia
+    g.notas = data.notas
+    g.a_quien_se_le_pago = data.a_quien_se_le_pago.strip()
+    g.quien_recibe = (data.quien_recibe or data.a_quien_se_le_pago).strip()
+    g.factura_no = data.factura_no
+    log_audit(db, request, "editar_gasto", "gasto", gasto_id, f"Gasto editado: {g.concepto} ${g.monto:.2f}")
+    db.commit()
+    db.refresh(g)
+    return _dict(g)
+
+
 def _siguiente_folio_grupo(db: Session) -> str:
     count = db.query(GrupoGasto).count() + 1
     return f"GRP-{count:05d}"

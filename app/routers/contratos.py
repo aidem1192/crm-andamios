@@ -635,6 +635,22 @@ def rechazar_solicitud_cancelacion(solicitud_id: int, body: RechazarSolicitudBod
     return {"id": s.id, "estado": s.estado}
 
 
+@router.post("/{contrato_id}/marcar-con-factura")
+def marcar_con_factura(contrato_id: int, request: Request, db: Session = Depends(get_db)):
+    """Permite pedir factura en cualquier momento (aunque ya esté pagado o cerrado),
+    sin necesidad de haberlo marcado desde la creación del contrato."""
+    c = db.query(Contrato).filter(Contrato.id == contrato_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Contrato no encontrado")
+    if c.con_factura:
+        return {"id": c.id, "con_factura": True}
+    c.con_factura = True
+    log_audit(db, request, "marcar_con_factura", "contratos", contrato_id,
+              "Se marcó el contrato para facturar")
+    db.commit()
+    return {"id": c.id, "con_factura": True}
+
+
 @router.post("/calcular-totales")
 def calcular_totales(data: dict):
     """Endpoint para calcular totales en tiempo real desde el frontend."""
