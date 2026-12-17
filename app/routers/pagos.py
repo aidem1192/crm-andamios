@@ -249,8 +249,9 @@ def descargar_recibo_pago_papel(pago_id: int, db: Session = Depends(get_db)):
     concepto = p.concepto
     if not concepto:
         concepto = f"Pago contrato {c.folio}"
-        if c.total_con_iva:
-            dias_pagados = p.monto / c.total_con_iva
+        tarifa_diaria = c.total_diario_con_descuento or c.total_diario
+        if tarifa_diaria:
+            dias_pagados = p.monto / tarifa_diaria
             if abs(dias_pagados - round(dias_pagados)) < 0.05:
                 dias_txt = str(round(dias_pagados))
             else:

@@ -1041,7 +1041,7 @@ function contratoDetalle(id) {
     sugerirConceptoPago() {
       if (!this.modalPago.conceptoAuto) return;
       const monto = Number(this.modalPago.monto) || 0;
-      const tarifa = Number(this.c.total_con_iva) || 0;
+      const tarifa = Number(this.c.total_diario_con_descuento || this.c.total_diario) || 0;
       if (monto <= 0 || tarifa <= 0) { this.modalPago.concepto = ''; return; }
       const dias = monto / tarifa;
       const diasTxt = Math.abs(dias - Math.round(dias)) < 0.05 ? String(Math.round(dias)) : dias.toFixed(1);

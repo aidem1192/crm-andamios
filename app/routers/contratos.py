@@ -50,14 +50,18 @@ class ContratoCreate(BaseModel):
     cargos_extra: List[CargoExtraSchema] = []
 
 
-def _calcular_totales(lineas_data: list, descuento_pct: float):
+def _calcular_totales(lineas_data: list, descuento_pct: float, dias: int = 1):
     """El precio de catálogo es neto (ya incluye IVA): se cobra igual con o sin
     factura, el IVA ya no se suma aparte. 'iva' es solo el desglose informativo
-    de cuánto de ese total neto corresponde a IVA, para la facturación/reportes."""
+    de cuánto de ese total neto corresponde a IVA, para la facturación/reportes.
+
+    total_diario / total_con_descuento son la tarifa POR DÍA (catálogo).
+    iva / total_con_iva son el TOTAL DEL CONTRATO completo: la tarifa diaria
+    (ya con descuento) multiplicada por los días del periodo contratado."""
     total_diario = sum(l["cantidad"] * l["precio_unitario"] for l in lineas_data)
     descuento_monto = total_diario * (descuento_pct / 100)
     total_con_descuento = total_diario - descuento_monto
-    total_con_iva = round(total_con_descuento, 2)
+    total_con_iva = round(total_con_descuento * max(dias, 1), 2)
     iva = round(total_con_iva - (total_con_iva / (1 + IVA_PCT)), 2)
     return total_diario, total_con_descuento, iva, total_con_iva
 
@@ -165,7 +169,7 @@ async def importar_contratos_excel(request: Request, archivo: UploadFile = File(
                 })
 
             total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(
-                lineas_data, descuento_pct)
+                lineas_data, descuento_pct, dias)
 
             contrato = Contrato(
                 folio=folio_deseado or _siguiente_folio(db),
@@ -348,7 +352,7 @@ def crear_contrato(data: ContratoCreate, request: Request, db: Session = Depends
             "precio_unitario": l.precio_unitario,
         })
 
-    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(lineas_data, data.descuento_pct)
+    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(lineas_data, data.descuento_pct, dias)
 
     folio = _siguiente_folio(db)
     contrato = Contrato(
@@ -656,7 +660,8 @@ def calcular_totales(data: dict):
     """Endpoint para calcular totales en tiempo real desde el frontend."""
     lineas = data.get("lineas", [])
     descuento_pct = float(data.get("descuento_pct", 0))
-    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(lineas, descuento_pct)
+    dias = int(data.get("dias") or 1)
+    total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(lineas, descuento_pct, dias)
     return {
         "total_diario": round(total_diario, 2),
         "total_con_descuento": round(total_con_descuento, 2),
@@ -848,14 +853,17 @@ def agregar_material(contrato_id: int, data: AgregarMaterialIn, request: Request
         nuevas_lineas.append(linea)
     db.flush()
 
-    # Recalcular los totales diarios "de catálogo" del contrato (solo para
-    # mostrarlos; el cobro real día a día lo calcula calcular_saldo()).
+    # Recalcular los totales "de catálogo" del contrato (solo para mostrarlos;
+    # el cobro real día a día lo calcula calcular_saldo()). Es una
+    # aproximación cuando se agrega material a mitad de contrato: usa los
+    # días totales del contrato aunque el material nuevo no estuvo todo ese
+    # periodo, igual que el total mostrado al crear el contrato.
     lineas_totales = [
         {"material_id": l.material_id, "cantidad": l.cantidad, "precio_unitario": l.precio_unitario}
         for l in c.lineas
     ]
     total_diario, total_con_descuento, iva, total_con_iva = _calcular_totales(
-        lineas_totales, c.descuento_pct
+        lineas_totales, c.descuento_pct, c.dias
     )
     c.total_diario = total_diario
     c.total_diario_con_descuento = total_con_descuento
