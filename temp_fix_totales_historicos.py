@@ -5,7 +5,7 @@ ni total_diario_con_descuento (esos siguen siendo la tarifa por dia, correcta).
 Es seguro: calcular_saldo() (el cobro real) nunca uso este campo, asi que no
 cambia lo que ya se le cobro a nadie, solo corrige el total que se muestra/
 imprime/reporta."""
-from app.database import SessionLocal, Contrato
+from app.database import SessionLocal, Contrato  # run
 
 IVA_PCT = 0.16
 
