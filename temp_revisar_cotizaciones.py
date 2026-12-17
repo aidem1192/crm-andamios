@@ -2,7 +2,7 @@
 tendrian su total/iva distintos si se recalculan con la regla correcta
 (precio neto, IVA no se suma aparte), para decidir si vale la pena
 corregirlas historicamente."""
-from app.database import SessionLocal, Cotizacion
+from app.database import SessionLocal, Cotizacion  # run
 
 IVA_PCT = 0.16
 
