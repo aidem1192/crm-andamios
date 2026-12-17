@@ -3,7 +3,7 @@ routers ya desplegados (mismo codigo que atiende las peticiones reales),
 que 'solicitar factura' en contratos y 'editar gasto' siguen funcionando
 correctamente. Crea sus propios datos de prueba temporales y los borra al
 final, sin tocar datos reales."""
-from datetime import date
+from datetime import date  # run
 from fastapi import HTTPException
 from app.database import SessionLocal, Usuario, Cliente, Contrato, LineaContrato, Material, Gasto
 from app.routers.contratos import marcar_con_factura, obtener_contrato
