@@ -48,11 +48,13 @@ def _total_linea(l, dias_renta: int) -> float:
 
 
 def _calcular(lineas, descuento_pct, incluye_iva, dias_renta: int = 1):
+    """Los precios son netos (ya incluyen IVA); no se suma aparte. 'iva' es
+    solo el desglose informativo de cuánto del total corresponde a IVA."""
     subtotal = sum(_total_linea(l, dias_renta) for l in lineas)
     descuento = round(subtotal * descuento_pct / 100, 2)
     base = subtotal - descuento
-    iva = round(base * IVA_PCT, 2) if incluye_iva else 0.0
-    total = round(base + iva, 2)
+    total = round(base, 2)
+    iva = round(total - (total / (1 + IVA_PCT)), 2) if incluye_iva else 0.0
     return subtotal, descuento, iva, total
 
 

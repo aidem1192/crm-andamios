@@ -43,8 +43,9 @@ def resumen(db: Session = Depends(get_db)):
     todos_contratos = db.query(Contrato).all()
     contratos_no_cancelados = [c for c in todos_contratos if c.estado != "cancelado"]
 
+    # El precio de catálogo ya incluye IVA (neto); no se suma aparte.
     ingreso_diario_activo = sum(
-        (c.total_diario_con_descuento or c.total_diario) * 1.16
+        (c.total_diario_con_descuento or c.total_diario)
         for c in contratos_activos
     )
     ingreso_total_historico = sum(c.total_con_iva or 0 for c in contratos_no_cancelados)

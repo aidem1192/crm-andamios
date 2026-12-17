@@ -305,11 +305,13 @@ function cotizacionForm() {
     },
 
     recalcular() {
+      // Los precios son netos (ya incluyen IVA); no se suma aparte. "iva" es
+      // solo el desglose informativo de cuanto del total corresponde a IVA.
       this.subtotal = this.form.lineas.reduce((s, l) => s + this.lineaTotal(l), 0);
       this.descuentoMonto = this.subtotal * (this.form.descuento_pct / 100);
       const base = this.subtotal - this.descuentoMonto;
-      this.iva = this.form.incluye_iva ? base * 0.16 : 0;
-      this.total = base + this.iva;
+      this.total = base;
+      this.iva = this.form.incluye_iva ? base - (base / 1.16) : 0;
     },
 
     async guardar() {
