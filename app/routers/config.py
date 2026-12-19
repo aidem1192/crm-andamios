@@ -101,6 +101,8 @@ class EmpresaUpdate(BaseModel):
     sitio_web: Optional[str] = None
     representante_legal: Optional[str] = None
     slogan: Optional[str] = None
+    comision_tarjeta_credito_pct: Optional[float] = 0.0
+    comision_tarjeta_debito_pct: Optional[float] = 0.0
 
 
 @router.get("/api/config/empresa")
@@ -115,6 +117,8 @@ def get_empresa(db: Session = Depends(get_db)):
         "representante_legal": emp.representante_legal,
         "slogan": emp.slogan,
         "logo_path": emp.logo_path,
+        "comision_tarjeta_credito_pct": emp.comision_tarjeta_credito_pct or 0.0,
+        "comision_tarjeta_debito_pct": emp.comision_tarjeta_debito_pct or 0.0,
     }
 
 

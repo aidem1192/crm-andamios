@@ -241,6 +241,9 @@ class ConfigEmpresa(Base):
     representante_legal = Column(String(200))
     slogan = Column(String(300))
     logo_path = Column(String(300))   # ruta relativa a /static/uploads/
+    # % que cobra el banco/terminal por cada pago con tarjeta (para Conciliación)
+    comision_tarjeta_credito_pct = Column(Float, default=0.0)
+    comision_tarjeta_debito_pct = Column(Float, default=0.0)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
@@ -281,6 +284,10 @@ class MetodoPago(Base):
     requiere_referencia = Column(Boolean, default=False)  # para transferencias/cheques
     activo = Column(Boolean, default=True)
     orden = Column(Integer, default=0)
+    # Para Conciliación: a qué cuenta entra el dinero, y si es tarjeta, de qué tipo
+    # (la comisión bancaria es distinta para crédito que para débito)
+    cuenta = Column(String(20), default="banco")  # "banco" | "caja"
+    tipo_tarjeta = Column(String(20), nullable=True)  # "credito" | "debito" | None
 
 
 class Pago(Base):
@@ -557,6 +564,34 @@ class LineaCompraMaterial(Base):
     material = relationship("Material")
 
 
+class CuentaFinanciera(Base):
+    """Cuenta de Banco o de Caja, para Conciliación. Siempre hay exactamente
+    2 filas (tipo='banco' y tipo='caja'), creadas por _seed_conciliacion()."""
+    __tablename__ = "cuentas_financieras"
+    id = Column(Integer, primary_key=True, index=True)
+    tipo = Column(String(20), nullable=False, unique=True)  # "banco" | "caja"
+    nombre = Column(String(100))
+    saldo_inicial = Column(Float, default=0.0)
+    fecha_saldo_inicial = Column(Date, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Conciliacion(Base):
+    """Registro histórico de cada conciliación: lo que el sistema tenía
+    calculado (saldo_registrado) contra lo que realmente había (saldo_real,
+    capturado a mano desde el estado de cuenta del banco o el conteo de caja)."""
+    __tablename__ = "conciliaciones"
+    id = Column(Integer, primary_key=True, index=True)
+    cuenta = Column(String(20), nullable=False)  # "banco" | "caja"
+    fecha_corte = Column(Date, nullable=False)
+    saldo_registrado = Column(Float, nullable=False)
+    saldo_real = Column(Float, nullable=False)
+    diferencia = Column(Float, nullable=False)  # saldo_real - saldo_registrado
+    notas = Column(Text, nullable=True)
+    hecho_por = Column(String(200))
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 def get_db():
     db = SessionLocal()
     try:
@@ -569,6 +604,7 @@ def init_db():
     Base.metadata.create_all(bind=engine)
     _migrar_columnas_nuevas()
     _seed_metodos_pago()
+    _seed_conciliacion()
 
 
 def _seed_metodos_pago():
@@ -577,14 +613,55 @@ def _seed_metodos_pago():
     try:
         if db.query(MetodoPago).count() == 0:
             defaults = [
-                MetodoPago(nombre="Efectivo",       descripcion="Pago en efectivo",                    requiere_referencia=False, activo=True, orden=1),
-                MetodoPago(nombre="Transferencia",  descripcion="Transferencia bancaria / SPEI",       requiere_referencia=True,  activo=True, orden=2),
-                MetodoPago(nombre="Tarjeta",        descripcion="Pago con tarjeta de débito o crédito",requiere_referencia=False, activo=True, orden=3),
-                MetodoPago(nombre="Cheque",         descripcion="Pago con cheque",                     requiere_referencia=True,  activo=True, orden=4),
+                MetodoPago(nombre="Efectivo",            descripcion="Pago en efectivo",              requiere_referencia=False, activo=True, orden=1, cuenta="caja"),
+                MetodoPago(nombre="Transferencia",       descripcion="Transferencia bancaria / SPEI",   requiere_referencia=True,  activo=True, orden=2, cuenta="banco"),
+                MetodoPago(nombre="Tarjeta de crédito",  descripcion="Pago con tarjeta de crédito",     requiere_referencia=False, activo=True, orden=3, cuenta="banco", tipo_tarjeta="credito"),
+                MetodoPago(nombre="Tarjeta de débito",   descripcion="Pago con tarjeta de débito",      requiere_referencia=False, activo=True, orden=4, cuenta="banco", tipo_tarjeta="debito"),
+                MetodoPago(nombre="Cheque",              descripcion="Pago con cheque",                 requiere_referencia=True,  activo=True, orden=5, cuenta="banco"),
             ]
             for m in defaults:
                 db.add(m)
             db.commit()
+    finally:
+        db.close()
+
+
+def _seed_conciliacion():
+    """Crea las 2 filas de CuentaFinanciera (banco/caja) si faltan, y
+    completa 'cuenta'/'tipo_tarjeta' en los métodos de pago ya existentes
+    (producción), agregando 'Tarjeta de crédito'/'Tarjeta de débito' si el
+    único método de tarjeta que había era el genérico 'Tarjeta' antiguo."""
+    db = SessionLocal()
+    try:
+        if db.query(CuentaFinanciera).filter(CuentaFinanciera.tipo == "banco").first() is None:
+            db.add(CuentaFinanciera(tipo="banco", nombre="Banco", saldo_inicial=0.0))
+        if db.query(CuentaFinanciera).filter(CuentaFinanciera.tipo == "caja").first() is None:
+            db.add(CuentaFinanciera(tipo="caja", nombre="Caja", saldo_inicial=0.0))
+
+        efectivo = db.query(MetodoPago).filter(MetodoPago.nombre == "Efectivo").first()
+        if efectivo and not efectivo.cuenta:
+            efectivo.cuenta = "caja"
+        for nombre in ("Transferencia", "Cheque", "Tarjeta"):
+            m = db.query(MetodoPago).filter(MetodoPago.nombre == nombre).first()
+            if m and not m.cuenta:
+                m.cuenta = "banco"
+
+        tarjeta_credito = db.query(MetodoPago).filter(MetodoPago.nombre == "Tarjeta de crédito").first()
+        if tarjeta_credito is None:
+            orden_max = db.query(MetodoPago).count() + 1
+            db.add(MetodoPago(nombre="Tarjeta de crédito", descripcion="Pago con tarjeta de crédito",
+                               requiere_referencia=False, activo=True, orden=orden_max,
+                               cuenta="banco", tipo_tarjeta="credito"))
+            db.add(MetodoPago(nombre="Tarjeta de débito", descripcion="Pago con tarjeta de débito",
+                               requiere_referencia=False, activo=True, orden=orden_max + 1,
+                               cuenta="banco", tipo_tarjeta="debito"))
+            # El genérico "Tarjeta" se deja de usar para pagos nuevos (no distinguía
+            # crédito de débito); se desactiva, pero los pagos ya guardados con
+            # ese método no se tocan.
+            tarjeta_vieja = db.query(MetodoPago).filter(MetodoPago.nombre == "Tarjeta").first()
+            if tarjeta_vieja:
+                tarjeta_vieja.activo = False
+        db.commit()
     finally:
         db.close()
 
@@ -594,6 +671,22 @@ def _migrar_columnas_nuevas():
     Usa el inspector de SQLAlchemy en vez de SQL crudo para funcionar tanto en SQLite como en Postgres."""
     from sqlalchemy import inspect
     inspector = inspect(engine)
+    if "config_empresa" in inspector.get_table_names():
+        cols_ce = [c["name"] for c in inspector.get_columns("config_empresa")]
+        with engine.connect() as conn:
+            if "comision_tarjeta_credito_pct" not in cols_ce:
+                conn.execute(text("ALTER TABLE config_empresa ADD COLUMN comision_tarjeta_credito_pct FLOAT DEFAULT 0"))
+            if "comision_tarjeta_debito_pct" not in cols_ce:
+                conn.execute(text("ALTER TABLE config_empresa ADD COLUMN comision_tarjeta_debito_pct FLOAT DEFAULT 0"))
+            conn.commit()
+    if "metodos_pago" in inspector.get_table_names():
+        cols_mp = [c["name"] for c in inspector.get_columns("metodos_pago")]
+        with engine.connect() as conn:
+            if "cuenta" not in cols_mp:
+                conn.execute(text("ALTER TABLE metodos_pago ADD COLUMN cuenta VARCHAR(20) DEFAULT 'banco'"))
+            if "tipo_tarjeta" not in cols_mp:
+                conn.execute(text("ALTER TABLE metodos_pago ADD COLUMN tipo_tarjeta VARCHAR(20)"))
+            conn.commit()
     if "contratos" not in inspector.get_table_names():
         return
     columnas = [c["name"] for c in inspector.get_columns("contratos")]
