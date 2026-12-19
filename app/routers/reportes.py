@@ -358,12 +358,16 @@ def ingresos_periodo(
         for k, v in sorted(semanas.items())
     ]
 
+    from app.services.conciliacion import calcular_flujo_periodo
+    por_cuenta = [calcular_flujo_periodo(db, "caja", ini, fin), calcular_flujo_periodo(db, "banco", ini, fin)]
+
     return {
         "periodo": {"ini": ini.isoformat(), "fin": fin.isoformat()},
         "total_cobrado": round(total_cobrado, 2),
         "total_facturado": round(total_facturado, 2),
         "total_gastos": round(total_gastos, 2),
         "utilidad": round(total_cobrado - total_gastos, 2),
+        "por_cuenta": por_cuenta,
         "num_contratos": len(contratos),
         "num_pagos": len(pagos),
         "metodos_pago": [
@@ -825,6 +829,12 @@ def corte_caja_pdf(lunes: Optional[str] = None, db: Session = Depends(get_db)):
 
     cfg = db.query(ConfigEmpresa).filter(ConfigEmpresa.id == 1).first()
 
+    from app.services.conciliacion import calcular_flujo_periodo
+    por_cuenta = [
+        calcular_flujo_periodo(db, "caja", inicio_semana, fin_semana),
+        calcular_flujo_periodo(db, "banco", inicio_semana, fin_semana),
+    ]
+
     data = {
         "empresa_nombre": (cfg.nombre if cfg else None) or "Andamios y Derivados del Norte",
         "lunes": inicio_semana,
@@ -839,6 +849,7 @@ def corte_caja_pdf(lunes: Optional[str] = None, db: Session = Depends(get_db)):
         } for p in pagos],
         "total_cobrado": round(sum(p.monto for p in pagos), 2),
         "total_gastos": round(sum(g.monto for g in gastos), 2),
+        "por_cuenta": por_cuenta,
     }
 
     output_path = generar_corte_caja(data)

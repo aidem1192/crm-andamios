@@ -145,7 +145,44 @@ def generar_corte_caja(data: dict) -> Path:
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
     ]))
     story.append(tbl_tot)
-    story.append(Spacer(1, 14*mm))
+    story.append(Spacer(1, 6*mm))
+
+    # ── Lo que queda por cuenta (Caja / Banco) ──────────────────────────────
+    por_cuenta = data.get("por_cuenta") or []
+    if por_cuenta:
+        story.append(Paragraph("LO QUE QUEDA, POR CUENTA", s_sec))
+        story.append(Spacer(1, 2*mm))
+        col_h = ["CUENTA", "INGRESOS", "COMISIÓN TARJETA", "GASTOS", "QUEDA"]
+        filas_cta = [[Paragraph(h, ParagraphStyle("qh", fontSize=7.5, textColor=BLANCO, fontName="Helvetica-Bold",
+                                                     alignment=TA_LEFT if h == "CUENTA" else TA_RIGHT)) for h in col_h]]
+        for c in por_cuenta:
+            filas_cta.append([
+                Paragraph(c["nombre"], ParagraphStyle("q1", fontSize=9, fontName="Helvetica-Bold")),
+                Paragraph(f"${c['total_ingresos']:,.2f}", ParagraphStyle("q2", fontSize=9, alignment=TA_RIGHT)),
+                Paragraph(f"- ${c['total_comisiones']:,.2f}" if c["total_comisiones"] else "—",
+                          ParagraphStyle("q3", fontSize=9, alignment=TA_RIGHT, textColor=GRIS)),
+                Paragraph(f"- ${c['total_egresos']:,.2f}", ParagraphStyle("q4", fontSize=9, alignment=TA_RIGHT)),
+                Paragraph(f"${c['neto']:,.2f}", ParagraphStyle("q5", fontSize=9, alignment=TA_RIGHT,
+                                                                 fontName="Helvetica-Bold",
+                                                                 textColor=VERDE if c["neto"] >= 0 else colors.red)),
+            ])
+        tbl_cta = Table(filas_cta, colWidths=[35*mm, 35*mm, 35*mm, 30*mm, 30*mm])
+        tbl_cta.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NARANJA),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [BLANCO, GRIS_CLARO]),
+            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#E0E0E0")),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        story.append(tbl_cta)
+        story.append(Paragraph(
+            "\"Queda\" es lo que de verdad entra a cada cuenta: a lo cobrado con tarjeta ya se le "
+            "restó la comisión del banco/terminal.", ParagraphStyle("note", fontSize=7, textColor=GRIS))
+        )
+        story.append(Spacer(1, 8*mm))
+    else:
+        story.append(Spacer(1, 14*mm))
 
     # ── Firmas ────────────────────────────────────────────────────────────────
     firma_tbl = Table([

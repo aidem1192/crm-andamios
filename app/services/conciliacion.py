@@ -31,11 +31,10 @@ def obtener_tasas_comision(db: Session) -> tuple[float, float]:
     return credito, debito
 
 
-def calcular_saldo_cuenta(db: Session, tipo_cuenta: str, hasta: date) -> dict:
-    cuenta = db.query(CuentaFinanciera).filter(CuentaFinanciera.tipo == tipo_cuenta).first()
-    saldo_inicial = (cuenta.saldo_inicial or 0.0) if cuenta else 0.0
-    fecha_inicio = (cuenta.fecha_saldo_inicial if cuenta and cuenta.fecha_saldo_inicial else FECHA_MINIMA)
-
+def _movimientos_cuenta(db: Session, tipo_cuenta: str, desde: date, hasta: date) -> dict:
+    """Ingresos (netos de comisión) y egresos de una cuenta entre dos fechas,
+    sin saldo inicial — el bloque común entre el saldo acumulado
+    (calcular_saldo_cuenta) y el flujo de un periodo (calcular_flujo_periodo)."""
     tasa_credito, tasa_debito = obtener_tasas_comision(db)
 
     pagos = (
@@ -43,7 +42,7 @@ def calcular_saldo_cuenta(db: Session, tipo_cuenta: str, hasta: date) -> dict:
         .join(MetodoPago, Pago.metodo_pago_id == MetodoPago.id)
         .filter(
             MetodoPago.cuenta == tipo_cuenta,
-            Pago.fecha >= fecha_inicio,
+            Pago.fecha >= desde,
             Pago.fecha <= hasta,
         )
         .order_by(Pago.fecha)
@@ -69,7 +68,7 @@ def calcular_saldo_cuenta(db: Session, tipo_cuenta: str, hasta: date) -> dict:
 
     gastos = (
         db.query(Gasto)
-        .filter(Gasto.fecha >= fecha_inicio, Gasto.fecha <= hasta)
+        .filter(Gasto.fecha >= desde, Gasto.fecha <= hasta)
         .order_by(Gasto.fecha)
         .all()
     )
@@ -83,6 +82,45 @@ def calcular_saldo_cuenta(db: Session, tipo_cuenta: str, hasta: date) -> dict:
             "id": g.id, "fecha": str(g.fecha), "concepto": g.concepto,
             "monto": g.monto, "metodo_pago": g.metodo_pago,
         })
+
+    return {
+        "total_ingresos": round(total_ingresos, 2),
+        "total_comisiones": round(total_comisiones, 2),
+        "total_egresos": round(total_egresos, 2),
+        "detalle_ingresos": detalle_ingresos,
+        "detalle_egresos": detalle_egresos,
+    }
+
+
+def calcular_flujo_periodo(db: Session, tipo_cuenta: str, ini: date, fin: date) -> dict:
+    """Lo que entra y lo que sale de una cuenta (banco/caja) dentro de un
+    rango de fechas, SIN saldo inicial — para reportes de periodo (p.ej.
+    'lo que queda esta semana en caja/banco'), a diferencia de
+    calcular_saldo_cuenta que da el saldo acumulado desde que se capturó."""
+    cuenta = db.query(CuentaFinanciera).filter(CuentaFinanciera.tipo == tipo_cuenta).first()
+    mov = _movimientos_cuenta(db, tipo_cuenta, ini, fin)
+    neto = round(mov["total_ingresos"] - mov["total_comisiones"] - mov["total_egresos"], 2)
+    return {
+        "cuenta": tipo_cuenta,
+        "nombre": cuenta.nombre if cuenta else tipo_cuenta.capitalize(),
+        "total_ingresos": mov["total_ingresos"],
+        "total_comisiones": mov["total_comisiones"],
+        "total_egresos": mov["total_egresos"],
+        "neto": neto,
+    }
+
+
+def calcular_saldo_cuenta(db: Session, tipo_cuenta: str, hasta: date) -> dict:
+    cuenta = db.query(CuentaFinanciera).filter(CuentaFinanciera.tipo == tipo_cuenta).first()
+    saldo_inicial = (cuenta.saldo_inicial or 0.0) if cuenta else 0.0
+    fecha_inicio = (cuenta.fecha_saldo_inicial if cuenta and cuenta.fecha_saldo_inicial else FECHA_MINIMA)
+
+    mov = _movimientos_cuenta(db, tipo_cuenta, fecha_inicio, hasta)
+    total_ingresos = mov["total_ingresos"]
+    total_comisiones = mov["total_comisiones"]
+    total_egresos = mov["total_egresos"]
+    detalle_ingresos = mov["detalle_ingresos"]
+    detalle_egresos = mov["detalle_egresos"]
 
     saldo_registrado = round(saldo_inicial + total_ingresos - total_comisiones - total_egresos, 2)
 
