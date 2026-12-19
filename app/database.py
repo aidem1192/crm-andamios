@@ -626,11 +626,21 @@ def _seed_metodos_pago():
         db.close()
 
 
+def _normaliza_nombre(s: str) -> str:
+    s = (s or "").lower()
+    for a, b in (("é", "e"), ("í", "i"), ("á", "a"), ("ó", "o"), ("ú", "u")):
+        s = s.replace(a, b)
+    return s
+
+
 def _seed_conciliacion():
     """Crea las 2 filas de CuentaFinanciera (banco/caja) si faltan, y
-    completa 'cuenta'/'tipo_tarjeta' en los métodos de pago ya existentes
-    (producción), agregando 'Tarjeta de crédito'/'Tarjeta de débito' si el
-    único método de tarjeta que había era el genérico 'Tarjeta' antiguo."""
+    clasifica 'cuenta'/'tipo_tarjeta' en TODOS los métodos de pago por
+    coincidencia de texto en el nombre (no por nombre exacto, porque en
+    producción ya pudo existir un método con un nombre ligeramente distinto
+    al que se siembra en una instalación nueva). Se corre en cada arranque
+    porque es idempotente y así reclasifica cualquier método nuevo que se
+    cree desde Configuración."""
     db = SessionLocal()
     try:
         if db.query(CuentaFinanciera).filter(CuentaFinanciera.tipo == "banco").first() is None:
@@ -638,16 +648,21 @@ def _seed_conciliacion():
         if db.query(CuentaFinanciera).filter(CuentaFinanciera.tipo == "caja").first() is None:
             db.add(CuentaFinanciera(tipo="caja", nombre="Caja", saldo_inicial=0.0))
 
-        efectivo = db.query(MetodoPago).filter(MetodoPago.nombre == "Efectivo").first()
-        if efectivo and not efectivo.cuenta:
-            efectivo.cuenta = "caja"
-        for nombre in ("Transferencia", "Cheque", "Tarjeta"):
-            m = db.query(MetodoPago).filter(MetodoPago.nombre == nombre).first()
-            if m and not m.cuenta:
+        for m in db.query(MetodoPago).all():
+            n = _normaliza_nombre(m.nombre)
+            if "efectivo" in n:
+                m.cuenta, m.tipo_tarjeta = "caja", None
+            elif "tarjeta" in n and "credito" in n:
+                m.cuenta, m.tipo_tarjeta = "banco", "credito"
+            elif "tarjeta" in n and "debito" in n:
+                m.cuenta, m.tipo_tarjeta = "banco", "debito"
+            elif m.cuenta is None:
+                # transferencia, cheque, tarjeta genérica sin crédito/débito
+                # especificado, o cualquier otro: a banco, sin comisión (no
+                # hay forma de saber qué tasa le corresponde).
                 m.cuenta = "banco"
 
-        tarjeta_credito = db.query(MetodoPago).filter(MetodoPago.nombre == "Tarjeta de crédito").first()
-        if tarjeta_credito is None:
+        if db.query(MetodoPago).filter(MetodoPago.nombre == "Tarjeta de crédito").first() is None:
             orden_max = db.query(MetodoPago).count() + 1
             db.add(MetodoPago(nombre="Tarjeta de crédito", descripcion="Pago con tarjeta de crédito",
                                requiere_referencia=False, activo=True, orden=orden_max,
@@ -655,9 +670,9 @@ def _seed_conciliacion():
             db.add(MetodoPago(nombre="Tarjeta de débito", descripcion="Pago con tarjeta de débito",
                                requiere_referencia=False, activo=True, orden=orden_max + 1,
                                cuenta="banco", tipo_tarjeta="debito"))
-            # El genérico "Tarjeta" se deja de usar para pagos nuevos (no distinguía
-            # crédito de débito); se desactiva, pero los pagos ya guardados con
-            # ese método no se tocan.
+            # El genérico "Tarjeta" (sin distinguir crédito de débito) se
+            # desactiva para pagos nuevos; los pagos ya guardados con ese
+            # método no se tocan.
             tarjeta_vieja = db.query(MetodoPago).filter(MetodoPago.nombre == "Tarjeta").first()
             if tarjeta_vieja:
                 tarjeta_vieja.activo = False
