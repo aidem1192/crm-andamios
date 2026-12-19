@@ -1,6 +1,6 @@
 """Script temporal: confirma que la migracion de conciliacion corrio bien
 sobre los datos reales de produccion (metodos de pago, cuentas, config)."""
-from app.database import SessionLocal, MetodoPago, CuentaFinanciera, ConfigEmpresa
+from app.database import SessionLocal, MetodoPago, CuentaFinanciera, ConfigEmpresa  # run
 
 db = SessionLocal()
 try:
