@@ -8,7 +8,7 @@ producto, igual que las crucetas por color (que ya habian quedado bien en
 la primera pasada). Tambien confirmado que BASE PLANA 1 METRO / BASE
 REGULABLE U 1 METRO son el mismo producto que BASES REGULABLES PLANAS/U.
 """
-from app.database import SessionLocal, Material
+from app.database import SessionLocal, Material  # run
 
 # id: (precio_venta_nuevo, precio_renta_dia_nuevo)
 PRECIOS_2027_PARTE2 = {
