@@ -11,7 +11,7 @@ id=1 (RODAPIE) ya tenia precio_venta=1100 antes de la importacion original;
 la lista oficial no trae venta para rodapie, asi que NO se toca ese campo,
 solo se actualiza precio_renta_dia.
 """
-from app.database import SessionLocal, Material
+from app.database import SessionLocal, Material  # run
 
 # id: (precio_venta_nuevo o None para no tocarlo, precio_renta_dia_nuevo)
 PRECIOS_2027 = {
