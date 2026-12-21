@@ -104,6 +104,27 @@ def descargar_plantilla_materiales():
     )
 
 
+@router.get("/lista-precios")
+def descargar_lista_precios(db: Session = Depends(get_db)):
+    """Excel listo para imprimir: nombre, renta por día y venta de cada material activo."""
+    from app.database import ConfigEmpresa
+    materiales = (
+        db.query(Material)
+        .filter(Material.activo == True)
+        .order_by(Material.nombre)
+        .all()
+    )
+    datos = [{"nombre": m.nombre, "precio_renta_dia": m.precio_renta_dia, "precio_venta": m.precio_venta}
+             for m in materiales]
+    cfg = db.query(ConfigEmpresa).filter(ConfigEmpresa.id == 1).first()
+    buf = excel_io.lista_precios_materiales(datos, empresa_nombre=cfg.nombre if cfg else None)
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=lista_precios.xlsx"},
+    )
+
+
 @router.post("/importar-excel")
 async def importar_materiales_excel(request: Request, archivo: UploadFile = File(...), db: Session = Depends(get_db)):
     if not archivo.filename.lower().endswith((".xlsx", ".xlsm")):

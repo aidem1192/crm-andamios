@@ -6,6 +6,7 @@
   <div class="mb-5 flex items-center justify-between flex-wrap gap-2">
     <h1 class="text-xl font-bold text-gray-800">Catálogo de materiales</h1>
     <div class="flex gap-2">
+      <a href="/api/materiales/lista-precios" class="btn-secondary text-sm">🖨️ Lista de precios</a>
       <a href="/api/materiales/plantilla-excel" class="btn-secondary text-sm">⬇ Descargar plantilla</a>
       <button @click="$refs.archivoExcel.click()" class="btn-secondary text-sm">⬆ Importar Excel</button>
       <input type="file" x-ref="archivoExcel" accept=".xlsx,.xlsm" class="hidden" @change="importarExcel($event)">

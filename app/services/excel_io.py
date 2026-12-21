@@ -113,6 +113,76 @@ def plantilla_contratos() -> io.BytesIO:
     return _build_workbook(headers, [ejemplo, ejemplo2], notas, anchos)
 
 
+def lista_precios_materiales(materiales: list, empresa_nombre: str = None) -> io.BytesIO:
+    """Hoja de precios lista para imprimir: Material, Renta por día, Venta.
+    'materiales' es una lista de dicts con nombre, precio_renta_dia, precio_venta."""
+    from openpyxl.styles import Border, Side
+    from datetime import date
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Lista de precios"
+
+    borde = Border(*[Side(style="thin", color="D1D5DB")] * 4)
+    titulo_font = Font(bold=True, size=14, color="C2410C")
+    sub_font = Font(size=9, color="6B7280")
+    total_cols = 3
+
+    ws.merge_cells("A1:C1")
+    c = ws.cell(row=1, column=1, value=(empresa_nombre or "ANDAMIOS Y DERIVADOS DEL NORTE").upper())
+    c.font = titulo_font
+    c.alignment = Alignment(horizontal="center")
+
+    ws.merge_cells("A2:C2")
+    c = ws.cell(row=2, column=1, value=f"Lista de precios — vigente al {date.today().strftime('%d/%m/%Y')}")
+    c.font = sub_font
+    c.alignment = Alignment(horizontal="center")
+
+    fila_header = 4
+    headers = ["Material", "Renta por día", "Venta"]
+    for col, titulo in enumerate(headers, start=1):
+        cc = ws.cell(row=fila_header, column=col, value=titulo)
+        cc.font = HEADER_FONT
+        cc.fill = HEADER_FILL
+        cc.alignment = Alignment(horizontal="center" if col > 1 else "left", vertical="center")
+        cc.border = borde
+
+    for i, m in enumerate(sorted(materiales, key=lambda x: x["nombre"].upper())):
+        row = fila_header + 1 + i
+        cc = ws.cell(row=row, column=1, value=m["nombre"])
+        cc.border = borde
+        cc = ws.cell(row=row, column=2, value=m.get("precio_renta_dia"))
+        cc.number_format = '"$"#,##0.00'
+        cc.alignment = Alignment(horizontal="right")
+        cc.border = borde
+        cc = ws.cell(row=row, column=3, value=m.get("precio_venta"))
+        cc.number_format = '"$"#,##0.00'
+        cc.alignment = Alignment(horizontal="right")
+        cc.border = borde
+        if i % 2 == 1:
+            relleno = PatternFill(start_color="F9FAFB", end_color="F9FAFB", fill_type="solid")
+            for col in range(1, total_cols + 1):
+                ws.cell(row=row, column=col).fill = relleno
+
+    ws.column_dimensions["A"].width = 40
+    ws.column_dimensions["B"].width = 16
+    ws.column_dimensions["C"].width = 16
+    ws.freeze_panes = f"A{fila_header + 1}"
+
+    ws.page_setup.orientation = "portrait"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = f"{fila_header}:{fila_header}"
+    ws.page_margins.left = ws.page_margins.right = 0.5
+    ws.page_margins.top = ws.page_margins.bottom = 0.6
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
 def leer_filas(archivo_bytes: bytes) -> list[dict]:
     """Lee la hoja 'Datos' (o la primera hoja) y regresa una lista de dicts por fila,
     usando los encabezados de la fila 1 tal como aparecen en el archivo."""
