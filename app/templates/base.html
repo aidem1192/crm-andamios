@@ -18,6 +18,8 @@
     // Rol del usuario en sesión, disponible para cualquier componente Alpine.
     // Solo admin puede editar o eliminar registros ya existentes.
     window.ES_ADMIN = {{ 'true' if session_user and session_user.rol == 'admin' else 'false' }};
+    // Acceso a Conciliación de cuentas: usuarios específicos, no por rol.
+    window.PUEDE_CONCILIAR = {{ 'true' if puede_conciliar else 'false' }};
   </script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <script>

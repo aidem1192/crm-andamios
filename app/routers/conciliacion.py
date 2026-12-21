@@ -6,7 +6,7 @@ from datetime import date
 
 from app.database import get_db, CuentaFinanciera, Conciliacion
 from app.services.conciliacion import calcular_saldo_cuenta
-from app.auth import require_admin, log_audit, get_session_user
+from app.auth import require_conciliacion_access, log_audit, get_session_user
 
 router = APIRouter(prefix="/api/conciliacion", tags=["conciliacion"])
 
@@ -44,7 +44,7 @@ class CuentaUpdate(BaseModel):
 @router.put("/cuentas/{tipo}")
 def actualizar_cuenta(tipo: str, data: CuentaUpdate, request: Request, db: Session = Depends(get_db)):
     _validar_cuenta(tipo)
-    require_admin(request)
+    require_conciliacion_access(request)
     c = db.query(CuentaFinanciera).filter(CuentaFinanciera.tipo == tipo).first()
     if not c:
         c = CuentaFinanciera(tipo=tipo, nombre=tipo.capitalize())
@@ -74,6 +74,7 @@ class ConciliacionIn(BaseModel):
 @router.post("", status_code=201)
 def crear_conciliacion(data: ConciliacionIn, request: Request, db: Session = Depends(get_db)):
     _validar_cuenta(data.cuenta)
+    require_conciliacion_access(request)
     saldo = calcular_saldo_cuenta(db, data.cuenta, data.fecha_corte)
     user = get_session_user(request)
     conc = Conciliacion(
@@ -106,7 +107,7 @@ def listar_conciliaciones(cuenta: Optional[str] = None, db: Session = Depends(ge
 
 @router.delete("/{conciliacion_id}")
 def eliminar_conciliacion(conciliacion_id: int, request: Request,
-                           db: Session = Depends(get_db), _=Depends(require_admin)):
+                           db: Session = Depends(get_db), _=Depends(require_conciliacion_access)):
     c = db.query(Conciliacion).filter(Conciliacion.id == conciliacion_id).first()
     if not c:
         raise HTTPException(status_code=404, detail="Conciliación no encontrada")

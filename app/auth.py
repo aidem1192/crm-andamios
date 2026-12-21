@@ -41,6 +41,22 @@ def require_admin(request: Request):
         raise HTTPException(status_code=403, detail="Solo el administrador puede realizar esta acción")
 
 
+# Conciliación de cuentas: acceso restringido a estos usuarios específicos
+# (no por rol — Diana es operador pero tiene permiso aquí; Claudia, también
+# operador, no lo tiene). Usernames tal como están en la base de datos.
+CONCILIACION_USERNAMES_PERMITIDOS = {"ADMIN", "MARTHAG", "DIANA"}
+
+
+def require_conciliacion_access(request: Request):
+    """Lanza 403 si el usuario en sesión no está autorizado a modificar o
+    capturar información de Conciliación de cuentas (ver
+    CONCILIACION_USERNAMES_PERMITIDOS)."""
+    user = get_session_user(request)
+    if not user or (user.get("username") or "").upper() not in CONCILIACION_USERNAMES_PERMITIDOS:
+        raise HTTPException(status_code=403,
+                            detail="No tienes permiso para modificar Conciliación de cuentas")
+
+
 def log_audit(db: Session, request: Request, accion: str,
               entidad: str = None, entidad_id: int = None, descripcion: str = None):
     """Registra una entrada en el audit log. No lanza excepciones."""

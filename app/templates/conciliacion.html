@@ -8,8 +8,8 @@
     <p class="text-sm text-gray-500 mt-0.5">Saldo de Banco y Caja según lo registrado, contra lo real</p>
   </div>
 
-  <div x-show="!esAdmin" class="mb-4 flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2 text-sm text-amber-700">
-    Solo el administrador puede editar el saldo inicial, conciliar o borrar conciliaciones.
+  <div x-show="!puedeConciliar" class="mb-4 flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2 text-sm text-amber-700">
+    Solo Administrador, Martha y Diana pueden editar el saldo inicial, conciliar o borrar conciliaciones.
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -73,7 +73,7 @@
           </template>
         </div>
 
-        <div x-show="esAdmin" class="flex gap-2 mt-4">
+        <div x-show="puedeConciliar" class="flex gap-2 mt-4">
           <button @click="abrirModalSaldoInicial(cta)" class="btn-secondary text-xs flex-1">Saldo inicial</button>
           <button @click="abrirModalConciliar(cta)" class="btn-primary text-xs flex-1">Conciliar</button>
         </div>
@@ -93,7 +93,7 @@
                   <span :class="Math.abs(h.diferencia) < 0.01 ? 'text-green-600' : 'text-red-600'"
                         class="font-semibold"
                         x-text="Math.abs(h.diferencia) < 0.01 ? '✓ Cuadra' : (h.diferencia > 0 ? '+$' : '-$') + fmt(Math.abs(h.diferencia))"></span>
-                  <button x-show="esAdmin" @click="eliminarConciliacion(h)" class="text-gray-300 hover:text-red-500">✕</button>
+                  <button x-show="puedeConciliar" @click="eliminarConciliacion(h)" class="text-gray-300 hover:text-red-500">✕</button>
                 </div>
               </div>
             </template>
@@ -179,7 +179,7 @@
 <script>
 function conciliacionApp() {
   return {
-    esAdmin: window.ES_ADMIN,
+    puedeConciliar: window.PUEDE_CONCILIAR,
     cuentas: [],
     historiales: {},
     modalSaldo: { abierto: false, tipo: '', nombre: '', saldo_inicial: 0, fecha_saldo_inicial: '', error: '', guardando: false },

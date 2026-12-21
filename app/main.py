@@ -8,7 +8,7 @@ from pathlib import Path
 import os
 
 from app.database import init_db
-from app.auth import get_session_user
+from app.auth import get_session_user, CONCILIACION_USERNAMES_PERMITIDOS
 from app.routers import clientes, materiales, contratos, reportes, notas_remision, rh, pagos, notas_cargo as notas_cargo_router
 from app.routers import config as config_router
 from app.routers import agenda as agenda_router
@@ -148,7 +148,9 @@ def _ctx(request: Request, extra: dict = None) -> dict:
         logo_url = None
     finally:
         db.close()
-    ctx = {"session_user": get_session_user(request), "logo_url": logo_url}
+    user = get_session_user(request)
+    puede_conciliar = bool(user and (user.get("username") or "").upper() in CONCILIACION_USERNAMES_PERMITIDOS)
+    ctx = {"session_user": user, "logo_url": logo_url, "puede_conciliar": puede_conciliar}
     if extra:
         ctx.update(extra)
     return ctx
